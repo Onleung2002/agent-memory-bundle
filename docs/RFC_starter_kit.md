@@ -1,9 +1,9 @@
 # RFC — Second-Implementation Starter Kit（R1）
 
-- 狀態：**草案，待 Isaac 裁決（Q1–Q6）**。批准前零 code。
+- 狀態：**已裁決（Isaac 2026-11-23，Q1–Q6 全照建議批）**。批准前零 code；SPEC §3/§3a 修訂已隨本 revision commit 落地，starter kit 實作行 K1–K3 worker rounds。
 - 日期：2026-11-23。提出人：Isaac（指令 2026-11-22）。撰寫：controller（docs-only）。
 - 目標 gate：G1 = 2027-01-31 前兩個外部獨立實作跑過 conformance suite。
-- 誠實聲明：本文所有生態先例（Let's Encrypt Pebble、QUIC interop runner、MCP conformance npx CLI、GoDaddy CLI-only 否決、Stonefold TCK）來自 Isaac 指令轉述嘅 grounded research 結論，controller 未逐個外部核實；落實 round 如需引用入對外文件，先交 research profile 核實原文。
+- 誠實聲明：MCP conformance / GoDaddy / Stonefold 三條先例已 grounded 可引用；Pebble / QUIC interop runner 兩條未 grounded（Isaac 2026-11-23 裁決確認），落對外文件前要先交 research 核實原文。
 
 ## 0. 現狀基線（全部對住 main=525aa50 實核，唔係記憶）
 
@@ -18,7 +18,7 @@
 **建議：全包 (a)–(d)，但 (a) 降級做「reference store 縮細版」、(c) 大部分已存在，成本比表面低。逐項：**
 
 - **(a) mock MBCP store（reference store）**：一個純 stdlib、只由 SPEC 推導嘅 in-memory 參考實作（實現三個契約函數）。理由：SPEC §3a 講明 store 係 plain dict，mock 嘅價值唔係「替身伺服器」而係**形狀示範**——外部實作者最貴嘅唔係寫邏輯，係估 store/manifest/tombstone 嘅實際 JSON 形狀。呢項唔追求 coverage，追求「讀完就知 data 長乜樣」。**唔建議做 full reference implementation**：一個完整第二實作會同 G1「外部獨立實作」嘅目的撞（kit 本身唔算外部實作，見 Q2）。
-- **(b) reference verifier**：digest chain / tombstone / receipt 驗證器，可獨立跑、輸入係 artifact 檔案輸出係逐項 pass/fail 報告。理由：呢個係 kit 入面**最高最高價值**嘅一件——刪除可證（SPEC §1.2 系）係 MBCP 差異化核心，外部 impl 最需要一個唔依賴我哋 source 嘅第三方鏡仔嚟自查佢哋嘅 receipt/tombstone 產出。全部檢查項都可以由 SPEC §1.2.x 文字黑盒推導，唔需要讀 `mbcp/`。
+- **(b) reference verifier**：digest chain / tombstone / receipt 驗證器，可獨立跑、輸入係 artifact 檔案輸出係逐項 pass/fail 報告。理由：呢個係 kit 入面最高價值嘅一件——刪除可證（SPEC §1.2 系）係 MBCP 差異化核心，外部 impl 最需要一個唔依賴我哋 source 嘅第三方鏡仔嚟自查佢哋嘅 receipt/tombstone 產出。全部檢查項都可以由 SPEC §1.2.x 文字黑盒推導，唔需要讀 `mbcp/`。
 - **(c) fixtures pack**：**大部分已經存在**——30 個 scenario 檔本身就係 versioned 輸入輸出對照。Kit 要做嘅係：① 將 scenario + expected 輸出打成 pinned snapshot（hash 釘死，見 Q5）；② **補 negative fixtures**（現有 scenarios 以 happy path + 語意裁決為主，invalid-input → typed error 嘅對照組要由 SPEC §1.5/§1.6 措辭推導新增，每個標明 SPEC 出處條款）。
 - **(d) self-check runner**：外部 impl 提供自己嘅三函數實作，kit 對住佢跑 scenario 子集。理由：呢個就係「一行起動」嘅主體。子集分級照 SPEC §2 P0–P3 對應（P0 = parse/load_policy round-trip 子集，最先跑；badge 級 P2 子集最後）——外部 impl 由 P0 綠行到 P2 綠，進度可見，唔使一次過對住 436。
 
@@ -30,7 +30,7 @@ G1 規定外部實作唔准讀 `mbcp/` source。Kit 係我哋寫嘅 code，設�
 
 1. **結構隔離**：kit 全部落獨立目錄（建議 `starter_kit/`，同 `anchor/` 平級先例——anchor 已經係「standalone、唔入 mbcp/」嘅 repo 內先例），kit code **零 `import mbcp`**。
 2. **可機檢嘅隔離 pin**：照 anchor anti-drift pin 慣例，CI 加一條 grep pin——kit tree 內任何檔案出現 `import mbcp` / `from mbcp` 即 fail。寫 pin 照 house pattern 做 fire-check（注入真違規證明 pin 會響，防 vacuous）。
-3. **產生過程都隔離**：寫 kit 嘅 worker 照 second-implementation spike 紀律——只獲發 SPEC + scenarios + schema copy，唔俾完整 clone。噉樣 kit 唔單止「運行時」唔依賴 mbcp/，連「作者讀過乜」都結構上封死，唔靠自自覺。
+3. **產生過程都隔離**：寫 kit 嘅 worker 照 second-implementation spike 紀律——只獲發 SPEC + scenarios + schema copy，唔俾完整 clone。噉樣 kit 唔單止「運行時」唔依賴 mbcp/，連「作者讀過乜」都結構上封死，唔靠自覺。
 
 **誠實殘餘要講明**：kit 同主 impl 係同一 project 出品，呢個正正係 kit 唔可以當 conformance 證明嘅原因（Q6），而唔係隔離失敗。Pebble 先例嘅可用性正正在此：test double 同被測實作同源係常態，重點係 double 唔能夠幫被測者出證明。
 
@@ -73,17 +73,24 @@ G1 規定外部實作唔准讀 `mbcp/` source。Kit 係我哋寫嘅 code，設�
 - **Implementation detail（RFC 內拍板即可）**：kit 目錄結構、runner CLI/protocol 參數形狀、fixtures snapshot 格式、KIT_MANIFEST 欄位。
 - **Spec-worthy（要回 SPEC 修訂 commit，唔准 kit 靜默發明 normative 嘢）**：① scenario 檔 `level` 欄位成為正式 schema 欄位（§3 修訂）；② §3a 若 Q3 裁 (ii) subprocess protocol，protocol JSON schema 要入 SPEC 附錄或 kit spec 檔並喺 §3a 引用；③ EXPECTED_FAILURES 機制若跨 impl 通用化，§3 要加一段 normative 措辭。以上三項等 Isaac 裁 Q1–Q6 後由 controller 出 SPEC 修訂 commit（照 A-21 先例：docs 前置 → worker round）。
 
-## 8. Open questions（等 Isaac 逐條裁決）
+## 8. Open questions（全部已裁決 — Isaac 2026-11-23）
 
-| # | 問題 | 建議 |
-|---|---|---|
-| Q1 | Kit 形態 | 全包 (a)–(d)；(a) 縮細做形狀示範、(c) 以 snapshot + negative fixtures 為主；落地順序 (c)+(d) → (a) → (b) |
-| Q2 | 邊界 | `starter_kit/` 獨立目錄 + 零-mbcp import CI pin + 盲寫紀律 |
-| Q3-A | 入場契約 | (i) Python adapter 為主 + (ii) subprocess JSON protocol 為非 Python 路徑 |
-| Q3-B | REST wrapper | v1 唔做；Isaac 裁 REST 係咪目標實作者群必要 |
-| Q4 | Baseline | 加 expected-failures（雙向核對 + badge 級零申報 fail） |
-| Q5 | 版本 | git tag + SPEC sha pin + 內嵌 snapshot hash + kit semver |
-| Q6 | 誠實條款 | self-declaration 措辭 + 七詞形禁詞 pin + baseline 欄位措辭限制 |
+| # | 問題 | 建議 | 裁決 |
+|---|---|---|---|
+| Q1 | Kit 形態 | 全包 (a)–(d)；(a) 縮細做形狀示範、(c) 以 snapshot + negative fixtures 為主；落地順序 (c)+(d) → (a) → (b) | ✅ 照建議批（確認 (a) 唔做 full second implementation，同 G1 目的撞） |
+| Q2 | 邊界 | `starter_kit/` 獨立目錄 + 零-mbcp import CI pin + 盲寫紀律 | ✅ 照建議批（三層全部批，誠實殘餘照寫） |
+| Q3-A | 入場契約 | (i) Python adapter 為主 + (ii) subprocess JSON protocol 為正式 spec | ✅ 照建議批；scenario `level` 欄位（additive）批 |
+| Q3-B | REST wrapper | v1 唔做 | ✅ 批唔做——(ii) 已語言中立，REST 增益零而成本唔對稱；BACKLOG 一行記錄，有真實外部 impl 訴求先重開 |
+| Q4 | Baseline | 加 expected-failures（雙向核對 + badge 級零申報 fail） | ✅ 照建議批（含「self-check (with declared known-failures)」措辭） |
+| Q5 | 版本 | git tag + SPEC sha pin + 內嵌 snapshot hash + kit semver | ✅ 照建議批（含 spec_version 一致性自檢） |
+| Q6 | 誠實條款 | self-declaration 措辭 + 七詞形禁詞 pin + baseline 欄位措辭限制 | ✅ 照建議批 |
+
+## 8a. 裁決記錄補充（2026-11-23）
+
+- §7 spec-worthy 三項全批，照 A-21 先例 docs 前置：SPEC §3/§3a 修訂隨本 commit 落地（scenario `level` 欄位 §3 修訂、subprocess protocol schema 由 `starter_kit/PROTOCOL.md` 定義並喺 §3a 引用、EXPECTED_FAILURES normative 措辭 §3）。
+- Round 結構 K1（runner 契約 + snapshot + P0 子集 + adapter 示範，目標 2026-12 月內）→ K2（reference store + negative fixtures）→ K3（reference verifier）；每 round 獨立 worker（Kimi）+ verifier（GLM）+ adversarial 照慣例。
+- 先例引用紀律：Pebble / QUIC 兩條未 grounded，引用前要 research 核實（見 §0 誠實聲明）。
+- 本文件個別文字勘誤（§1「最高最高價值」→「最高價值」、§2「唔靠自自覺」→「唔靠自覺」）隨 revision 順手修正，語意不變。
 
 ## 9. 同 G1 嘅時間關係
 

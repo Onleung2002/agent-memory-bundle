@@ -140,6 +140,14 @@
 - **[記錄] CI flake fix（controller-authored test-only，Isaac 指派）**：`test_flock_cross_process::test_cross_process_flock_exclusion_and_release` 喺 CI runner（spawn context）爆 `PicklingError: Can't pickle <function _child>`——root cause 係 `tools/run_tests.py` `spec_from_file_location` 載入 test 模組冇註冊 `sys.modules`，spawn pickle 靠 `__module__` 名 lookup 搵唔到。修復 = `_load_module` exec 前 `sys.modules[spec.name] = module`（一行 root-cause fix，spawn 模式本地實測 PASS）；pre-existing 環境問題，同 docs commits 無關（Isaac 親手診斷 2026-11-21）。
 - **[記錄] branch protection bypass 註記（Isaac 指示）**：最近三次 docs-only push（c4b4f75 / 08a450e / 本輪）曾 bypass required check "guard"（remote 回「Bypassed rule violations」——docs-only commit 嘅正常 bypass 訊息），CI 事後補驗無實害；milestone 記錄一筆，唔好習慣化——docs push 後都要返嚟睇 CI 結果。
 
+## R1 starter kit RFC（2026-11-23，docs/RFC_starter_kit.md；Isaac Q1–Q6 全照建議批 2026-11-23）
+
+- **裁決摘要**：Q1 全包 (a)–(d)（(a) 縮細做形狀示範，唔做 full second implementation；落地序 (c)+(d)→(a)→(b)）；Q2 `starter_kit/` 獨立目錄 + 零-mbcp import CI pin（fire-check）+ worker 盲寫紀律三層全批；Q3-A Python adapter 主契約 + subprocess JSON protocol 正式 spec + scenario `level` 欄位批；Q3-B REST wrapper v1 唔做；Q4 expected-failures baseline（雙向核對 + P2 badge-eligible 零申報 fail）批；Q5 git tag + SPEC sha pin + snapshot hash + kit semver 批；Q6 self-declaration 措辭 + 七詞形禁詞 pin + baseline 措辭限制批。
+- **SPEC §3/§3a 修訂（docs 前置，照 A-21 先例）**：scenario `level` 欄位（additive，K1 逐檔補標）、expected-failures baseline normative 措辭、§3a 入場契約形態（adapter 為主；subprocess JSON protocol schema 由 `starter_kit/PROTOCOL.md`（K1 交付）定義並 pin 入 KIT_MANIFEST；K1 落地前 adapter 為唯一已定義形態）。SPEC 修訂 clause → K1–K3 brief 對照：`level` 補標+runner 子集 = K1；PROTOCOL.md schema = K1；baseline runner 實現 = K1；negative fixtures = K2；reference store = K2；reference verifier = K3。
+- **Round 結構（批）**：K1（runner 契約 + snapshot + P0 子集 + adapter 示範，目標 2026-12 月內）→ K2（reference store + negative fixtures）→ K3（reference verifier）；worker=Kimi / verifier=GLM / adversarial 照慣例。
+- **[backlog] REST wrapper**：v1 唔做（Q3-B 裁決——subprocess JSON 已語言中立，REST 增益零而 lifecycle/故障面成本唔對稱）；有真實外部 impl 訴求先重開。
+- **[記錄] 先例引用紀律**：Pebble / QUIC interop runner 兩條未 grounded，落對外文件前要 research 核實原文；MCP conformance / GoDaddy / Stonefold 已 grounded 可引用。
+
 ## 工序教訓（worker 品質 pattern）
 - Kimi 兩次都喺 YAML plain scalar 撞 `: `（step 名含 colon）→ CI 加 actionlint step 可即時捉（屬 SC-CI 類，下輪加）。
 - Worker 自寫測試全部 white-box 假綠（18/18 過但核心 invariant 冇 enforce）→ 證明「寫+審唔同族」係必要唔係奢侈；mutation testing 應成為 verifier 標準手段（round 2 已用，效果好）。

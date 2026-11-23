@@ -157,6 +157,8 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
 
 ## 3. 測試套件（suite 即產品）
 
+> **R1 starter-kit 修訂（2026-11-23，Isaac 批 Q1–Q6；origin：RFC_starter_kit.md）**：本節新增三項 normative——scenario `level` 欄位、expected-failures baseline、runner 入場契約形態。對應 starter kit worker rounds（K1–K3）落地；未落地前 adapter module 為唯一已定義入場形態（見 §3a）。
+
 - Scenarios versioned（`tests/scenarios/*.yaml`）；每個 scenario：input bundles → deterministic expected outcome。檔案係 YAML 1.2 嘅 JSON syntax 子集（JSON ⊂ YAML 1.2），令 runner 保持純 stdlib。
 - Runner（`tools/run_scenarios.py`）**只用 public API**（`mbcp.load` / `mbcp.import_bundle` / `mbcp.canonical_bytes`），無 white-box imports；對任何 conforming 實作可雙向重跑；輸出 per-implementation report（fail set + scenario IDs）。
 - **Scenario expect 比對語意**（每個欄位嘅 compare mode 喺 scenario 檔明文，唔接受隱式約定）：
@@ -168,6 +170,8 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
   - `tombstones`：**只比對 scenario 檔明文 `compare:` 欄位清單入面嘅 keys**（例如 `compare: ["target_id","reason","derived_artifacts"]`）——未被列嘅 keys 唔比對。
   - 未喺 expect 出現嘅欄位一律唔比對。
 - **Test-count guard**（`tools/test_count_guard.sh`）：count 全部測試 = `tests/test_*.py` 嘅 `def test_` 數目 + `tests/scenarios/*.yaml` 檔案數；任何 ref 之間數目下跌而無 spec 修訂 = CI fail。`--self-test` 用 `fixtures/deliberate_violation/` 整一個刪咗測試嘅 doctored tree，證明個 gate 真係會 fail（防假綠）。
+- **Scenario `level` 欄位（R1 修訂）**：每個 scenario 檔帶 top-level `level` 欄位（`"P0"` | `"P1"` | `"P2"` | `"P3"`），對應 §2 conformance 等級，釘死該 scenario 屬邊個等級嘅 self-check 子集。呢個係 additive 欄位——`level` 唔屬 expect 比對語意範圍；未標 `level` 嘅 scenario 喺 K1 落地時逐檔補標。
+- **Expected-failures baseline（R1 修訂）**：外部實作可提交 versioned 申報清單（每項 = scenario id + reason + 日期）。Runner 必須雙向核對：未申報而 fail = fail；**申報咗但實際 pass 亦都 = fail**（防 stale baseline）。Baseline 唔適用於 badge 聲明：對外宣稱 P2（§2 badge 級）嘅實作，佢 P2 子集必須零申報 fail。Baseline 欄位喺報告措辭為「self-check (with declared known-failures)」，唔用「passing」。
 - 品質指標：雙模型 fail-set 重疊度（Kimi K3 生成 / GLM 獨立驗證）；重疊 = 盲區警報。
 
 ### §3a 公開 API 契約（cross-implementation contract）
@@ -178,6 +182,7 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
 - `import_bundle(store, bundle) -> {"records": [...], "tombstones": [...]}`：回傳**新**狀態 dict，唔 mutate `store` 或 `bundle`；store 係同結構 dict。
 - `canonical_bytes(value) -> bytes`；`canonical_sha256(value) -> str`（canonical bytes 之 SHA-256 hex，小寫）。
 - Scenario runner（`tools/run_scenarios.py` 同任何第三方 runner）只可以用呢三個函數對 inputs 做裁決；expect 比對語意見上節。
+- **入場契約形態（R1 修訂）**：外部實作接入 runner 有兩種合法形態——(i) Python adapter module（暴露上列四個可呼叫，簽名照本節）為主契約；(ii) subprocess JSON protocol（stdin/stdout JSON request-response，語言中立）為正式 alternative。Protocol 嘅 JSON schema 由 starter kit（`starter_kit/PROTOCOL.md`，K1 round 交付）定義並 pin 入 `KIT_MANIFEST.json`；K1 落地前 (i) 為唯一已定義形態。REST wrapper v1 唔做（RFC R1 Q3-B 裁決）。
 
 ## 4. Importers（分銷 wedge，唔算 conformance 證據）
 
