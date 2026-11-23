@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="20" role="img" aria-label="mbcp suite: 436 passing">
+  <title>mbcp suite: 436 passing</title>
+  <clipPath id="r"><rect width="168" height="20" rx="3" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="110" text-rendering="geometricPrecision">
+    <rect width="84" height="20" fill="#555"/>
+    <rect x="84" width="84" height="20" fill="#4c1"/>
+    <g fill="#fff" text-anchor="middle" transform="scale(.1)" letter-spacing="2">
+      <text x="430" y="150" textLength="720" lengthAdjust="spacingAndGlyphs">mbcp suite</text>
+      <text x="1270" y="150" textLength="720" lengthAdjust="spacingAndGlyphs">436 passing</text>
+    </g>
+  </g>
+</svg>

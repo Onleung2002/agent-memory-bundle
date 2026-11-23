@@ -1,5 +1,7 @@
 # agent-memory-bundle — MBCP
 
+![mbcp suite](docs/conformance/badge.svg) — deterministic suite results: [docs/conformance/RESULTS.md](docs/conformance/RESULTS.md)（self-reported runs on the stated commit）
+
 > **English.** MBCP (Memory Bundle Conformance Profile) is a neutral, UMP-compatible conformance profile for agent memory: a machine-checkable spec, an executable test suite, and deletion-evidence tooling. We don't build memory formats or agent runtimes — we build the examiner.
 >
 > **Try it:** pure Python 3.11+ stdlib, zero dependencies:
