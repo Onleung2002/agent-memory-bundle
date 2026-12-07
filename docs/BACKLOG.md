@@ -151,3 +151,7 @@
 ## 工序教訓（worker 品質 pattern）
 - Kimi 兩次都喺 YAML plain scalar 撞 `: `（step 名含 colon）→ CI 加 actionlint step 可即時捉（屬 SC-CI 類，下輪加）。
 - Worker 自寫測試全部 white-box 假綠（18/18 過但核心 invariant 冇 enforce）→ 證明「寫+審唔同族」係必要唔係奢侈；mutation testing 應成為 verifier 標準手段（round 2 已用，效果好）。
+
+## G0 disposition（2026-12-01，Isaac 裁決）
+- **G0 = miss**（唔係延期、唔係達成）：2026-11-30 死線過，帳目 0/2——James He 11-19 明確婉拒（bandwidth）；後備 outreach（Dragoš / Blanchard / Zhao）零發出；Wright / Dragoš / Blanchard 首輪三信（11-14）零回覆。責任記錄：outreach 節奏唔夠快，唔搵藉口。
+- **處置 (a) 降格**：接受 single-maintainer-period 延長（GOVERNANCE.md 現有單人期例外條款，條款文字零改動、狀態記錄已入 GOVERNANCE）；co-maintainer 線正式停止追蹤、唔設新死線；資源全數轉 **G1**（兩個外部獨立實作，2027-01-31）。

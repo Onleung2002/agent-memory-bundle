@@ -10,6 +10,7 @@
 
 - 現狀：單人 maintainer（Isaac Leung）— **已知的弱點**，會被當 vaporware 處理。
 - G0 目標（2026-11-30）：≥2 位 external co-maintainer 口頭承諾。
+- **G0 狀態記錄（2026-12-01）**：**miss**（0/2——James He 11-19 明確婉拒 bandwidth；後備 outreach 零發出；首輪三信零回覆）。Isaac 裁決 2026-12-01：處置 (a) 降格——接受 **single-maintainer-period 延長**（照本檔現有單人期例外條款），co-maintainer 線停止追蹤、唔設新死線，資源全數轉 G1（兩個外部獨立實作，2027-01-31）。條款文字本身零改動，呢條只係狀態記錄。
 - 提交 AAIF / CSA STAR Agentic 前提：有齊 co-maintainers（避免單人提交）。
 - 無 vendor 保留席位；所有人（包括 maintainer）同一梯隊規則。
 
