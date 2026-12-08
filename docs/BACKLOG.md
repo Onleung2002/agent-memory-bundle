@@ -157,6 +157,18 @@
 - **模擬 implementation 命運**：`/tmp/ext-sim-workspace/implementation/`（1,563 行）係一次性 spike 產物，**唔入 repo**（入 repo 會同 K2 盲寫 reference store 撞角色）；sandbox 24 小時後自然清理，唔做備份。
 - **誠實聲明（照 report）**：simulator 同 MBCP 作者共享語言/文化/模型 bias——sim 綠唔等於 G1 外部達標；但 sim 揭露嘅 SPEC 缺口係真問題。30/30 嘅達成方式包含白盒讀 runner 反推隱藏契約——呢個正係 blocker 本身。
 
+## R3 RFC scope 輸入（2026-12-08，origin：docs/ext_assessment/self_assessment_zhao_crosswalk_20261208.md）
+
+MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIHM 同方法 4/7/4）揭出嘅 R3 RFC（tombstone/deletion-receipt profile）具體欄位候選——以下全部**只係候選記錄，等 RFC 開筆裁決，唔釘死語意、唔構成 SPEC 修訂**：
+
+1. **Per-operation erasure class 欄位**——§1.2 有 L1–L4 等級定義但無 per-operation class 欄位、receipt 冇聲明自己屬邊級（自評 R5b = NS）。加呢個欄位解 R5b（刪除類別可由 protocol surface 讀出）同 R8（已刪 vs 依法保留邊界）半步。
+2. **Retention / deadline 語意**——全 SPEC 無 retention horizon / deadline / durability 欄位（R1 = NA，同 SAIHM 同樣嘅窿；R13 = NS「話到你幾時刪咗，話唔到你幾時要刪完」）。加 retention/deadline 語意解 R1/R13 半步。
+3. **Tombstone actor/changer additive 欄位**——§1.2 tombstone 帶 reason/timestamp/deleted_at 但無 actor/changer（R3 = NS；R4 actor 歸因 = NA）。additive 欄位候選解 R3。
+
+- **來源**：knowledge_base 研究線 2026-12-08 自評（maintainer-camp self-assessment，非獨立第三方；定位聲明見 assessment 檔頂部）。
+- **背景**：R1/R4/R8/R11–R13 係 MBCP 同 SAIHM 兩個格式共同缺位（行業格式層共同缺位，唔係 MBCP 對 SAIHM 嘅 defect 差異）——正係 R3 RFC 應該企嘅位；R14（portability）由 NS 翻 S 係 MBCP 同 SAIHM 嘅關鍵分別（bundle 格式 + propagation pack 就係 export container）。
+- **紀律**：三個候選幾多入 R3 RFC scope、措辭點寫，全部等 RFC 開筆時裁決；本節唔改任何 SPEC 條文。
+
 ## 工序教訓（worker 品質 pattern）
 - Kimi 兩次都喺 YAML plain scalar 撞 `: `（step 名含 colon）→ CI 加 actionlint step 可即時捉（屬 SC-CI 類，下輪加）。
 - Worker 自寫測試全部 white-box 假綠（18/18 過但核心 invariant 冇 enforce）→ 證明「寫+審唔同族」係必要唔係奢侈；mutation testing 應成為 verifier 標準手段（round 2 已用，效果好）。
