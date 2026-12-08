@@ -1,6 +1,7 @@
 {
   "id": "INT-01",
   "spec_version": "0.1",
+  "level": "core",
   "title": "record whose integrity digest does not match its body is dropped on load",
   "op": "load",
   "input": {

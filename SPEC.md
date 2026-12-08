@@ -1,6 +1,6 @@
 # MBCP SPEC — v0.1（草案，凍結前）
 
-> 狀態：v0.1 凍結條件未達（見 GOVERNANCE.md）。本檔係 profile 規範嘅骨架；實作細節以 schemas/ + tests/ 為準。
+> 狀態：v0.1 凍結條件未達（見 GOVERNANCE.md）。本檔係 profile 規範嘅骨架；實作細節以 schemas/、tests/ 及 starter_kit/PROTOCOL.md 為準。
 
 > **v0.2 API amendment 1: dropped-ids channel (2026-11)** — `load()` 回傳形態改為 `LoadResult`（§3a）；bundle schema 零改動。SPEC 整體版本仍為 v0.1，正式 v0.2 等 spec consolidation（G1 前）。
 
@@ -170,7 +170,7 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
   - `tombstones`：**只比對 scenario 檔明文 `compare:` 欄位清單入面嘅 keys**（例如 `compare: ["target_id","reason","derived_artifacts"]`）——未被列嘅 keys 唔比對。
   - 未喺 expect 出現嘅欄位一律唔比對。
 - **Test-count guard**（`tools/test_count_guard.sh`）：count 全部測試 = `tests/test_*.py` 嘅 `def test_` 數目 + `tests/scenarios/*.yaml` 檔案數；任何 ref 之間數目下跌而無 spec 修訂 = CI fail。`--self-test` 用 `fixtures/deliberate_violation/` 整一個刪咗測試嘅 doctored tree，證明個 gate 真係會 fail（防假綠）。
-- **Scenario `level` 欄位（R1 修訂）**：每個 scenario 檔帶 top-level `level` 欄位（`"P0"` | `"P1"` | `"P2"` | `"P3"`），對應 §2 conformance 等級，釘死該 scenario 屬邊個等級嘅 self-check 子集。呢個係 additive 欄位——`level` 唔屬 expect 比對語意範圍；未標 `level` 嘅 scenario 喺 K1 落地時逐檔補標。
+- **Scenario `level` 欄位（R1 修訂；2026-12-08 K1 round 修訂枚舉，A-42 裁決 (ii) 落地）**：每個 scenario 檔帶 top-level `level` 欄位（`"core"` | `"harness"`）——core tier = 全程只需 §3a entry contract 嘅 scenario 集（runner 對 §3a 四可呼叫以外零 import）；harness tier = 需要 L1–L4 契約面嘅 scenario 集（獨立 runner 入口）。**同 §2 P0–P3 等級嘅對應關係由等級對照表釘（R3 RFC scope，未開筆前 SPEC 唔預先釘）**。呢個係 additive 欄位——`level` 唔屬 expect 比對語意範圍；K1 round（a314f6f）已逐檔補標（23 core / 7 harness）。
 - **Expected-failures baseline（R1 修訂）**：外部實作可提交 versioned 申報清單（每項 = scenario id + reason + 日期）。Runner 必須雙向核對：未申報而 fail = fail；**申報咗但實際 pass 亦都 = fail**（防 stale baseline）。Baseline 唔適用於 badge 聲明：對外宣稱 P2（§2 badge 級）嘅實作，佢 P2 子集必須零申報 fail。Baseline 欄位喺報告措辭為「self-check (with declared known-failures)」，唔用「passing」。
 - 品質指標：雙模型 fail-set 重疊度（Kimi K3 生成 / GLM 獨立驗證）；重疊 = 盲區警報。
 

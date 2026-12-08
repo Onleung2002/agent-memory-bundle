@@ -157,6 +157,21 @@
 - **模擬 implementation 命運**：`/tmp/ext-sim-workspace/implementation/`（1,563 行）係一次性 spike 產物，**唔入 repo**（入 repo 會同 K2 盲寫 reference store 撞角色）；sandbox 24 小時後自然清理，唔做備份。
 - **誠實聲明（照 report）**：simulator 同 MBCP 作者共享語言/文化/模型 bias——sim 綠唔等於 G1 外部達標；但 sim 揭露嘅 SPEC 缺口係真問題。30/30 嘅達成方式包含白盒讀 runner 反推隱藏契約——呢個正係 blocker 本身。
 
+## K1 starter kit round 1 verify（2026-12-08，commits 76d1883 + a314f6f + 963f389，worker=Kimi，verifier A/B=GLM via claude CLI，verdict PASS-WITH-ADVISORIES；Isaac 批 merge + 收口四步 + mbcp/ mini-round 加批 2026-12-08）
+
+- **交付**：runner core/harness 分層（A-42 裁決 (ii)：core tier 只 import §3a 四可呼叫、harness tier 獨立入口行 L1–L4；op→tier fail-closed）＋ 30 檔 `level` 補標（23 core / 7 harness，op 分佈零偏離）＋ `starter_kit/`（PROTOCOL.md schema pin ×3 照 schemas/*.json 原文、5 條歧義 PINNED、subprocess JSON protocol 定義、run_selfcheck.py 雙向 baseline、23-scenario hash snapshot、KIT_MANIFEST git-derived pins、adapter 形狀示範、friction log）＋ §3a-only stub fixture + 21 tests。suite 436→457（427u+30sc）。
+- **controller 核實**：全套 427/427 + 30/30 + guard 436→457 + self-test OK；stub acceptance 親跑（core tier 對 §3a-only stub 跑得起無 ImportError，1/23 如實報）；starter_kit 零 mbcp import、零禁詞；禁區檔案零 diff。
+- **verifier A**（S1–S10 全 PASS，21/21 tests 無 vacuous）：schema pin 逐欄對 schema JSON 原文核對零偏差；歧義 flip 逐條 fixture 出處核對；manifest spec_commit 錨定 SPEC-touching commit（HEAD≠anchor 仍綠）。
+- **verifier B**（mutations）：新 surface 10 個直接 mutations 全捉；standing 7 類中 5 類 caught；誠實 exhibit（完全自洽偽造通過）正確定位 digest-chain 天花板唔係 bug；overclaim grep 零 hit。
+- **M1（SPEC enum 矛盾，controller docs touch 收口）**：SPEC §3 `level` 枚舉原寫 P0–P3，實作行 core/harness——worker friction-log f01 正確 escalation；controller 修訂枚舉句（P0–P3 對應留 R3 RFC 等級對照表）。
+- **M2（baseline tier-外 edge，處置確認）**：worker 喺 PROTOCOL.md §6 pin 咗「baseline entry 指向 suite 外 id = fail」fail-closed（verifier quiz 實測 exit 1 BASELINE-PROBLEM）但冇 friction-log escalation——Isaac 確認 fail-closed 方向正確；unknown-op pin + harness-id 變體 test pin 歸入 mini-fix round 範圍（963f389）。
+- **M3（PROTOCOL overstate，mini-fix 收口）**：「core tier = P0 self-check subset」equative 講法移除，改如實分層 + tier↔P0–P3 對應 NOT pinned（R3 RFC scope）。
+- **F1/F4/N1（test 收口，mini-fix 963f389）**：unknown-op fail-closed fire test、import pin `.md` 注入 case、snapshot-drift assertion 收緊「scenario snapshot drift」。
+- **[backlog] F2**（pre-existing mbcp/ 假綠，low-medium）：receipt chain-tail 選擇 `pool[-1]` → `pool[0]`（`mbcp/deletion.py:1315`）full suite 照綠——同一 target 多條 verifying receipt 嘅 supersession 順序無 test 釘（verifier 申報搵唔到 observable 觸發場景，false-green 判定基於 mutation 後全綠）。**mbcp/ mini-round 處理（Isaac 加批 2026-12-08：只加 test pins，mutation 後要紅；唔准掂實作邏輯）**。
+- **[backlog] F3**（pre-existing，low）：evidence removals 排序反轉（`mbcp/deletion.py:787` sort 加 reverse）full suite 照綠——evidence 檔 canonical sorted 特性 unpinned（verify_receipt 對順序不敏感，行為冇 observable 變化）。**同一 mini-round 處理**。
+- **[記錄] mini-fix 歸屬**：Kimi worker 完成五項 edits in-place 但 session 死喺 commit 前（log 0 bytes）；controller 核實（427/427 + 30/30）後代 commit 963f389，commit message 如實標注。
+- **friction log 歸檔**：`starter_kit/FRICTION_LOG.md` f01–f08（f01 SPEC enum 卡位 = 本節 M1；f02 manifest self-reference = 兩-commit 結構；f03 schema prose 禁詞留 schema 檔；f04 journal 形態 brief-sourced 已標出處；f05 truncated 收集次序 23/23 等價實證；f06 未知 op fail-closed；f07 stub 1/23 如實；f08 sandbox 斷鏈修復範圍）。
+
 ## R3 RFC scope 輸入（2026-12-08，origin：docs/ext_assessment/self_assessment_zhao_crosswalk_20261208.md）
 
 MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIHM 同方法 4/7/4）揭出嘅 R3 RFC（tombstone/deletion-receipt profile）具體欄位候選——以下全部**只係候選記錄，等 RFC 開筆裁決，唔釘死語意、唔構成 SPEC 修訂**：

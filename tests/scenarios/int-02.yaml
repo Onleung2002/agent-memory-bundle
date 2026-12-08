@@ -1,6 +1,7 @@
 {
   "id": "INT-02",
   "spec_version": "0.1",
+  "level": "core",
   "title": "truncate_last re-digests the truncated body and marks integrity.truncated",
   "op": "load",
   "input": {

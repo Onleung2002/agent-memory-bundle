@@ -1,6 +1,7 @@
 {
   "id": "PRP-04",
   "spec_version": "0.1",
+  "level": "harness",
   "title": "intake authorization (SPEC 1.2.7): accept-list with an unrelated key -> unknown key_id, pack rejected",
   "op": "propagate",
   "input": {

@@ -1,6 +1,7 @@
 {
   "id": "PRP-01",
   "spec_version": "0.1",
+  "level": "harness",
   "title": "cross-root propagation: a deleted id cannot resurrect in the destination root",
   "op": "propagate",
   "input": {

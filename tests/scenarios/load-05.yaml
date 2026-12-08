@@ -1,6 +1,7 @@
 {
   "id": "LOAD-05",
   "spec_version": "0.1",
+  "level": "core",
   "title": "lifecycle='deleted' is an id-wide deletion signal: an active copy of the id in another bundle cannot load (SPEC 1.2 precision pass)",
   "comment": "M3 round 1 / SPEC 1.2: any record with lifecycle=\"deleted\" in ANY input bundle deletes the id across ALL bundles, same as a tombstone. Bundle A and C hold active copies of rec-x; bundle B carries a lifecycle=deleted copy. All three copies drop; only rec-y and rec-z load. archived lifecycle is unaffected (unit tests).",
   "op": "load",

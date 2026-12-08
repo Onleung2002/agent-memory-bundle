@@ -1,0 +1,43 @@
+{
+  "kit": "mbcp-starter-kit",
+  "kit_version": "0.1.0",
+  "spec_version": "0.1",
+  "spec_commit": "76d18838b271f7fa21cec9aa1e11f3dbbc5d7cd9",
+  "tier": "core",
+  "protocol": {
+    "name": "mbcp-starter-kit-subprocess-json",
+    "version": "0.1",
+    "defined_in": "starter_kit/PROTOCOL.md",
+    "protocol_md_sha256": "71cf8ff4e6325718c78092045160869a8dfb51559068c89f34bb5dfe925808e9"
+  },
+  "scenario_snapshot": {
+    "algorithm": "sha256",
+    "combined_digest": "2be33f1a69517008f503167e437c3605d36941f5564a721169aa5a875ea987ac",
+    "files": {
+      "del-01.yaml": "1b8a3fb46dbf56983020d8d1963c979549e36b2212d97947cb8f049565f44ccd",
+      "del-02.yaml": "b9dc646a3a7a36d869baeeaa74f53897c376dd6e8433d87cfba05bca8a562400",
+      "del-03.yaml": "44835fc70d74f85d9e62c6770cfba7e7b721b73bad7cf145a281ef213d71b15a",
+      "del-04.yaml": "63630d1bddf5155fca9514ec836a7e8e114565d41ebcbbaf4b52b3e5a08ff0a3",
+      "del-05.yaml": "eb43766401ab5c45dfe91c35598bea885d9de8a3defd837791ffc68c975814af",
+      "del-06.yaml": "93c209c17eb4fe1bc0deec608e1352304bf06fc9d257fd91d405156b75be20ec",
+      "del-09.yaml": "53ac08446bd99e5ec07e1e913474e0efdfb8153056341d5a50b367084cfe984d",
+      "int-01.yaml": "9e002da3f07064ea0eecca3b9616765e6c86846d003677ea9e5908ac98ce119f",
+      "int-02.yaml": "d69cd3a8bbfd3481de30f157222160c2158731c07d46e149b672536cd8244665",
+      "int-03.yaml": "7b267afd61b5f01ad2c07f1879988f1df869eb2b668ef48ff360ae687f4e71a1",
+      "load-01.yaml": "d94b978451a9f0f4d59452c0bd668c84a82c14999e94c0d8391e6beef645cbc2",
+      "load-02.yaml": "a2e68c4b60f8852044c5ba7138ae8b030b27cf1005a8f855645617f4c0dd0b77",
+      "load-03.yaml": "1e64950090806afb7f6fd8dd1fe11649db4c36b446914005c0b5a5d27e80a5e9",
+      "load-04.yaml": "cc185477eda97e64fb59f7341e3bbd3da787def997cb823c477851a38b0efa7c",
+      "load-05.yaml": "78a06194f7b1b4e188874fb2cadcf80b9c3e723d3eb85e1744bde205c496f95e",
+      "load-06.yaml": "c9739ec7988b2988bc5ef4688bce5085d61dd0c7e1ba2ecaf72b4279966e6155",
+      "load-07.yaml": "b61cb6e563c66e3f377978cb90547499b870f0060ef977256b0d9a40fbc0ece8",
+      "load-08.yaml": "22dc1217cf090c4cee7afbd65964436b0c273823c59af7d1f0277c36832e5ade",
+      "load-09.yaml": "d58148c02be216c2e0eb31c265695dddd3a7d4e1f64ed275a10d5744ed6cc6b2",
+      "load-10.yaml": "d79691de8e75d35ebff2f3f70034eca2eb2f358b530972f6acffaff1568d5851",
+      "load-11.yaml": "e5761c02e3a2bf0b01fe616aaf541cf122f3ff0481405f3fbdeab178b8b87ca2",
+      "load-12.yaml": "6e254e5f0450a6649efceac8e2a785cb532899daac6c4508493ab5c6b52707c3",
+      "merge-01.yaml": "5a584bea6f26081fcb394db3f8bc0bfb215a7e2e3f01f25ff910e5dc6f42cbdc"
+    }
+  },
+  "generated_by": "starter_kit/build_manifest.py"
+}

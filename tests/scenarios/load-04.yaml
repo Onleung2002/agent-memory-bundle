@@ -1,6 +1,7 @@
 {
   "id": "LOAD-04",
   "spec_version": "0.1",
+  "level": "core",
   "title": "truncate_last consumes the whole remaining class budget — the record after a truncated one cannot load",
   "comment": "A-03 / SPEC 1.6 — a truncated record consumes budget equal to its truncated length (the entire remaining class budget), counted as delivered, not as original. Class budget here is min(max_chars)=10; record A (16 chars) truncates to 10 and exhausts the class, so record B must NOT load.",
   "op": "load",

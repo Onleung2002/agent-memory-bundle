@@ -1,6 +1,7 @@
 {
   "id": "DEL-03",
   "spec_version": "0.1",
+  "level": "core",
   "title": "records with lifecycle=deleted never load",
   "op": "load",
   "input": {

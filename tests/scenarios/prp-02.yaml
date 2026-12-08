@@ -1,6 +1,7 @@
 {
   "id": "PRP-02",
   "spec_version": "0.1",
+  "level": "harness",
   "title": "cross-root propagation: a pack with a tampered tombstone is rejected at the L4 signature layer and nothing is applied",
   "op": "propagate",
   "input": {
