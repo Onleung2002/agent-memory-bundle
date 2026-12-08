@@ -8,7 +8,7 @@
     "name": "mbcp-starter-kit-subprocess-json",
     "version": "0.1",
     "defined_in": "starter_kit/PROTOCOL.md",
-    "protocol_md_sha256": "0d9a63664e5efe43022258b7c53b69a9d73c8c5fb6df47979aca83fff210dcfc"
+    "protocol_md_sha256": "71cf8ff4e6325718c78092045160869a8dfb51559068c89f34bb5dfe925808e9"
   },
   "scenario_snapshot": {
     "algorithm": "sha256",

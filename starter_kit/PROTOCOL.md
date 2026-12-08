@@ -31,7 +31,10 @@ field every scenario file carries (SPEC §3 R1 amendment):
   four callables: `load`, `import_bundle`, `canonical_bytes`,
   `canonical_sha256`. An implementation exposing only these four MUST
   be able to run every core scenario; the core tier must never require
-  anything else. The kit's P0 self-check subset is the core tier.
+  anything else. The kit's self-check subset is the core tier; the
+  correspondence between runner tiers and the SPEC §2 P0–P3
+  evidence levels is NOT pinned by this document (a level-mapping
+  table is R3 RFC scope).
 - **harness tier** (`"level": "harness"`) — scenarios exercising the
   L1–L4 reference surface: `L1DeletionService`, `authorize_source`,
   `export_propagation_pack`, `import_propagation_pack`,

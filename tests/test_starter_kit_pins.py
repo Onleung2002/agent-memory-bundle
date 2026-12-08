@@ -81,6 +81,20 @@ def test_sc_kit_02_zero_import_pin_fires_on_injected_violation():
                 f"pin fired but on the wrong needle for {needle!r}: {hits}"
             )
             target.unlink()
+        # a .md file must not be a blind spot either: if the scanner
+        # ever narrows its file-type coverage, this injection keeps the
+        # import needle pinned on the markdown surface too.
+        md_target = copy / "injected_md.md"
+        md_target.write_text(
+            "# doc\n" + IMPORT_NEEDLES[1] + " import load\n",
+            encoding="utf-8",
+        )
+        hits = scan_tree(copy, IMPORT_NEEDLES)
+        assert hits, "pin did not fire on an import needle in a .md file"
+        assert any(IMPORT_NEEDLES[1] == hit[2] for hit in hits), (
+            f"pin fired but on the wrong needle for the .md injection: {hits}"
+        )
+        md_target.unlink()
         assert scan_tree(copy, IMPORT_NEEDLES) == [], (
             "pin stayed lit after cleanup"
         )

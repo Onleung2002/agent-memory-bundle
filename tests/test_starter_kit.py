@@ -226,6 +226,17 @@ def test_sc_kit_15_missing_or_mismatched_level_rejected():
         assert proc.returncode == 2, proc.stdout + proc.stderr
         assert "tier" in proc.stderr
 
+        # unknown op is a contract error too (fail-closed): the runner
+        # must refuse to guess a tier for an op it does not know.
+        unknown_op = dict(good)  # legal level: "core"
+        unknown_op["op"] = "regen-copy"
+        (Path(tmp) / "nolevel-01.yaml").write_text(json.dumps(unknown_op))
+        proc = _run(
+            [sys.executable, str(RUNNER), "--scenarios-dir", tmp]
+        )
+        assert proc.returncode == 2, proc.stdout + proc.stderr
+        assert "unknown op" in proc.stderr
+
 
 # ------------------------------------------------------ kit self-check
 
@@ -340,6 +351,15 @@ def test_sc_kit_25_baseline_unknown_id_fails():
         assert proc.returncode == 1, proc.stdout + proc.stderr
         assert "unknown scenario id" in proc.stdout
 
+        # real-case variant: an id that exists in the repo suite but at
+        # harness tier is still unknown to the core-tier snapshot —
+        # same code path as NOPE-99, pinned by name.
+        baseline = _baseline_file(tmp, failed_ids + ["DEL-07"])
+        proc = _selfcheck(STUB, baseline=baseline)
+        assert proc.returncode != 0, proc.stdout + proc.stderr
+        assert "BASELINE-PROBLEM" in proc.stdout
+        assert "'DEL-07'" in proc.stdout
+
 
 # ---------------------------------------------------- manifest + pins
 
@@ -421,4 +441,4 @@ def test_sc_kit_32_snapshot_drift_rejected_fire_check():
             cwd=tmp,
         )
         assert proc.returncode == 2, proc.stdout + proc.stderr
-        assert "snapshot" in proc.stderr
+        assert "scenario snapshot drift" in proc.stderr
