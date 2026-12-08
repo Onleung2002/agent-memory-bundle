@@ -55,6 +55,25 @@
 - **A-30** [PIN] 例外契約只 pin `LoadValidationError`、`MergeConflict`（概念）、budget error 名（A-22 `BudgetExceeded`）；其餘訊息字串自由。
 - **A-31** [PIN] `sensitivity=secret ⊼ exportable=true` build-path invariant：來源係 schema description + §1.3；build-path 強制（M2/M3 已實現於 `mbcp.validate_record` 層）。
 
+## Ext sim 2026-12-07（OPEN ×12，pending K1 裁決；origin：docs/ext_sim_report_20261207.md）
+
+> 外部實作模擬（sandbox：SPEC + 30 scenarios + runner，零 mbcp/）揭出嘅歧義。每條全部 **OPEN**——sim 採用讀法只係模擬者嘅選擇（fixtures pin 到先至有約束力），唔代表已裁決；語意釘死等 K1（SPEC 修訂由 controller 出，唔准 worker 靜默釘）。
+
+- **A-33** [OPEN，pending K1] clause §1.1 mixed merge modes vs §1.2 audit 收緊——同 id copies 無 unanimous `append_last_wins` 時 winner 揀法。reading_a：mixed first/last groups 按 deterministic queue order 最先者勝；reading_b：除 unanimous `append_last_wins` 外一律 greatest canonical SHA-256（order-independent）。sim 採用：B（fixtures pin 死）。處置：pending K1。
+- **A-34** [OPEN，pending K1] clause §1.1「入選 records」（有效 class budget = min `max_chars` 嘅集合）未定義。reading_a：所有 candidate copies（pre-merge，含 digest-failed）；reading_b：merge winners only。sim 採用：B（scenario 冇 pin 呢個 edge）。處置：pending K1。
+- **A-35** [OPEN，pending K1] clause §1.1 duplicate bundle id「以內容 digest 決勝負」。reading_a：digest 祇係排序 key 一部分，兩個 manifest 都参与載入（order deterministic）；reading_b：digest 決定邊個 manifest 存活，輸者 records 排除。LOAD-02 兩讀法結果相同。sim 採用：A。處置：pending K1。
+- **A-36** [OPEN，pending K1] clause §1.2 tombstone dedupe tie「canonical SHA-256 最大者勝」preimage 未指明。reading_a：整個 tombstone dict（DEL-06 數值 `ee7a10a5…`/`f6f1fbee…` 驗證）；reading_b：部分欄位（target_id+deleted_at+reason）。sim 採用：A。處置：pending K1。
+- **A-37** [OPEN，pending K1] clause §1.2 寫入邊界——SPEC 字面 `(id, integrity.digest)` pair 才拒收 vs DEL-09 scenario comment「id-level, regardless of digest」。reading_a：pair-level（SPEC 字面，較窄）；reading_b：id-level（scenario pin）。sim 採用：B。處置：pending K1。
+- **A-38** [OPEN，pending K1] clause §1.2.1 `recover()`「移除 receipt 未報告嘅 digest」。reading_a：物理移除 bundle 內該 copies + 持久化 evidence generation（`verify_receipt(first)` 永久 `ok:false`）；reading_b：只更新 accounting log 不動 bundles。sim 採用：A（DEL-07 pin）。處置：pending K1。
+- **A-39** [OPEN，pending K1] clause §1.5 record required fields 清單（UMP 繼承，UMP 唔喺 sandbox 讀唔到）。reading_a：UMP 全字段 required；reading_b：最小集 `id/kind/body/lifecycle/integrity.digest` 其餘 tolerant。sim 採用：B；風險：malformed-record reject 無 scenario 覆蓋。處置：pending K1。
+- **A-40** [OPEN，pending K1] clause §1.5 load path tolerant reader 邊界——`bundle.id`/`mbcp_version` 缺失點算未講。reading_a：缺失 → error；reading_b：容忍（`bundle.id` 當 `""` 做 sort key）。sim 採用：B。處置：pending K1。
+- **A-41** [OPEN，pending K1] clause §1.6「SHA-256 of canonical body」preimage。reading_a：`canonical_bytes(body)`（JSON string encoding 含引號）——46 條 fixture digest 全中；reading_b：raw UTF-8 body bytes。字面兩讀法都通。sim 採用：A（fixtures 選）。處置：pending K1。
+- **A-42** [OPEN，pending K1] clause §3a 公開契約 vs runner 實際 imports（最大矛盾；BACKLOG 列 K1 前置 blocker）。reading_a：以 §3a 為準 → 外部 impl 做四函數，runner 啟動即 ImportError，0/30；reading_b：以 runner 為準 → L1–L4 契約面（service root / ed25519 attestation / propagation pack / supersession chain）成套要實做（30 條中 11 條需要）。sim 採用：B 先能跑綠。處置：pending K1——解法二選一（修 §3a 契約面 or 收窄 runner imports）由 Isaac 裁決。
+- **A-43** [OPEN，pending K1] clause §1.2.4/§1.2.6 receipt / journal / pack schema——SPEC 定語義（inventory block、supersedes chain、`pack_digest` 計入 `source_root`）但無 field name / schema。reading_a：自行設計（runner 只 pin 行為唔 pin schema）；reading_b：等 starter kit `PROTOCOL.md`/`KIT_MANIFEST.json`。sim 採用：A（`key_id` 導函數、欄位名全屬自行設計）。處置：pending K1（解法 = K1 PROTOCOL.md）。
+- **A-44** [OPEN，pending K1] clause §3a/§1.1 output order——載入結果 records 順序。reading_a：預算消耗 queue order（critical→manifest key→position；LOAD-05 `[rec-y, rec-z]` pin）；reading_b：output 按 id sorted。sim 採用：A。處置：pending K1。
+
+**附加細位（未升格 A 條目，K1 一併考慮）**：`dropped_ids` sort/dedup（NFC 後 code-point sorted、dedup on NFC string；全 ASCII fixtures 唔 pin）；id-wide deleted 訊號 × non-string body deleted copy（digest valid）是否仍發訊號（未 pin，sim 採「digest authentic 即發訊號」）；default `load_policy` 無明文（sim 採 `standard/4096/skip/append_first_wins`）；`..` 拒收需 substring 規則（grammar 正則本身容許）；pending retry 上限數值未定（sim 採 5）。
+
 ## Fixture-resolved（寫返入 SPEC 免流失）
 
 digest=canonical body（A-12）｜merge first/last 用 tiebreak 序（A-09）｜truncate 保留 prefix（A-28）｜load-path tombstone 跨 bundle（DEL-02）。

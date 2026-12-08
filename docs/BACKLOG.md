@@ -148,6 +148,15 @@
 - **[backlog] REST wrapper**：v1 唔做（Q3-B 裁決——subprocess JSON 已語言中立，REST 增益零而 lifecycle/故障面成本唔對稱）；有真實外部 impl 訴求先重開。
 - **[記錄] 先例引用紀律**：Pebble / QUIC interop runner 兩條未 grounded，落對外文件前要 research 核實原文；MCP conformance / GoDaddy / Stonefold 已 grounded 可引用。
 
+## Ext sim 2026-12-07 findings（controller docs-only 收錄 2026-12-08，Isaac 指令；全文 docs/ext_sim_report_20261207.md）
+
+- **背景**：2026-12-07 外部實作模擬（隔離 sandbox：只有 SPEC.md + 30 scenarios + runner，零 mbcp/ source；Isaac 親手核實 sandbox 無污染 + implementation 零 leak + 30/30 重跑）。結果 30/30 全綠（1,563 行由零寫出，含手寫 RFC 8032 ed25519，test vector 自我捉錯一次）——但揭穿兩個對外部實作者嘅 blocker。controller 複核（2026-12-08）：sandbox runner 實跑 30/30 exit 0、`mbcp/` 10 modules 1,563 行，數字一致。
+- **[K1 前置 blocker] §3a vs runner 契約矛盾**（ambiguity A-42）：照 §3a「三個函數」實作 → runner 首個 import 即 ImportError，0/30；30 條中 11 條需要 L1–L4 契約面但 SPEC 無 pin schema。**解法二選一（Isaac 裁決，唔好揀）**：(i) 修 §3a 契約面（把 L1–L4 契約面納入 §3a normative）；(ii) 收窄 runner imports（runner 對外 contract 只用三函數，L1–L4 語意改由 kit reference verifier / 獨立 runner 面 pin）。裁決前 K1 唔開工。
+- **[記錄] SPEC header 權威來源斷鏈**：header 話「實作細節以 schemas/ + tests/ 為準」但外部 sandbox 呢啲檔案唔存在。K1 嘅 `starter_kit/PROTOCOL.md` / `KIT_MANIFEST.json` 係解法（RFC R1 已批）。
+- **歧義收編**：12 條歧義開 A-33..A-44 入 `docs/SPEC_AMBIGUITIES_V0P1.md`，全部 OPEN / pending K1（sim 採用讀法唔代表已裁決）；附加細位 5 項隨節記錄。
+- **模擬 implementation 命運**：`/tmp/ext-sim-workspace/implementation/`（1,563 行）係一次性 spike 產物，**唔入 repo**（入 repo 會同 K2 盲寫 reference store 撞角色）；sandbox 24 小時後自然清理，唔做備份。
+- **誠實聲明（照 report）**：simulator 同 MBCP 作者共享語言/文化/模型 bias——sim 綠唔等於 G1 外部達標；但 sim 揭露嘅 SPEC 缺口係真問題。30/30 嘅達成方式包含白盒讀 runner 反推隱藏契約——呢個正係 blocker 本身。
+
 ## 工序教訓（worker 品質 pattern）
 - Kimi 兩次都喺 YAML plain scalar 撞 `: `（step 名含 colon）→ CI 加 actionlint step 可即時捉（屬 SC-CI 類，下輪加）。
 - Worker 自寫測試全部 white-box 假綠（18/18 過但核心 invariant 冇 enforce）→ 證明「寫+審唔同族」係必要唔係奢侈；mutation testing 應成為 verifier 標準手段（round 2 已用，效果好）。
