@@ -55,7 +55,7 @@
 - **A-30** [PIN] 例外契約只 pin `LoadValidationError`、`MergeConflict`（概念）、budget error 名（A-22 `BudgetExceeded`）；其餘訊息字串自由。
 - **A-31** [PIN] `sensitivity=secret ⊼ exportable=true` build-path invariant：來源係 schema description + §1.3；build-path 強制（M2/M3 已實現於 `mbcp.validate_record` 層）。
 
-## Ext sim 2026-12-07（OPEN ×12，pending K1 裁決；origin：docs/ext_sim_report_20261207.md）
+## Ext sim 2026-12-07（5 PINNED（K1 round 2026-12-08）＋ 7 OPEN（pending RFC）；origin：docs/ext_sim_report_20261207.md）
 
 > 外部實作模擬（sandbox：SPEC + 30 scenarios + runner，零 mbcp/）揭出嘅歧義。每條全部 **OPEN**——sim 採用讀法只係模擬者嘅選擇（fixtures pin 到先至有約束力），唔代表已裁決；語意釘死等 K1（SPEC 修訂由 controller 出，唔准 worker 靜默釘）。
 
@@ -68,7 +68,7 @@
 - **A-39** [OPEN，pending K1] clause §1.5 record required fields 清單（UMP 繼承，UMP 唔喺 sandbox 讀唔到）。reading_a：UMP 全字段 required；reading_b：最小集 `id/kind/body/lifecycle/integrity.digest` 其餘 tolerant。sim 採用：B；風險：malformed-record reject 無 scenario 覆蓋。處置：pending K1。
 - **A-40** [OPEN，pending K1] clause §1.5 load path tolerant reader 邊界——`bundle.id`/`mbcp_version` 缺失點算未講。reading_a：缺失 → error；reading_b：容忍（`bundle.id` 當 `""` 做 sort key）。sim 採用：B。處置：pending K1。
 - **A-41** [PINNED，K1 round 2026-12-08] clause §1.6「SHA-256 of canonical body」preimage。reading_a：`canonical_bytes(body)`（JSON string encoding 含引號，raw UTF-8 `ensure_ascii=false` 語意）；reading_b：raw UTF-8 body bytes。字面兩讀法都通。**採納 reading_a**（adopted reading, backed by fixture values：load-03 comment + 46 條 fixture digest 數值全中）。Pin 落 `starter_kit/PROTOCOL.md` §5。
-- **A-42** [OPEN，pending K1] clause §3a 公開契約 vs runner 實際 imports（最大矛盾；BACKLOG 列 K1 前置 blocker）。reading_a：以 §3a 為準 → 外部 impl 做四函數，runner 啟動即 ImportError，0/30；reading_b：以 runner 為準 → L1–L4 契約面（service root / ed25519 attestation / propagation pack / supersession chain）成套要實做（30 條中 11 條需要）。sim 採用：B 先能跑綠。處置：pending K1——解法二選一（修 §3a 契約面 or 收窄 runner imports）由 Isaac 裁決。
+- **A-42** [RESOLVED，Isaac 裁決 2026-12-08 揀 (ii) 分級入場；K1 round a314f6f 落地] clause §3a 公開契約 vs runner 實際 imports（最大矛盾；BACKLOG 列 K1 前置 blocker）。reading_a：以 §3a 為準 → 外部 impl 做四函數，runner 啟動即 ImportError，0/30；reading_b：以 runner 為準 → L1–L4 契約面（service root / ed25519 attestation / propagation pack / supersession chain）成套要實做（30 條中 11 條需要）。sim 採用：B 先能跑綠。處置：**已裁決已落地**——runner core tier 只 import §3a 四可呼叫、harness tier 獨立入口行 L1–L4；L1–L4 全套唔擴入 §3a（PROTOCOL.md normative pin + runner docstring）。
 - **A-43** [OPEN，pending K1] clause §1.2.4/§1.2.6 receipt / journal / pack schema——SPEC 定語義（inventory block、supersedes chain、`pack_digest` 計入 `source_root`）但無 field name / schema。reading_a：自行設計（runner 只 pin 行為唔 pin schema）；reading_b：等 starter kit `PROTOCOL.md`/`KIT_MANIFEST.json`。sim 採用：A（`key_id` 導函數、欄位名全屬自行設計）。處置：pending K1（解法 = K1 PROTOCOL.md）。
 - **A-44** [OPEN，pending K1] clause §3a/§1.1 output order——載入結果 records 順序。reading_a：預算消耗 queue order（critical→manifest key→position；LOAD-05 `[rec-y, rec-z]` pin）；reading_b：output 按 id sorted。sim 採用：A。處置：pending K1。
 
