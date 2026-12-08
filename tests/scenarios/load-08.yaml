@@ -1,6 +1,7 @@
 {
   "id": "LOAD-08",
   "spec_version": "0.1",
+  "level": "core",
   "title": "same id on both sides: merge winner loads AND digest-failed copy is reported",
   "comment": "A-21 / SPEC 3a: an id may appear in records (the digest-valid merge winner) and in dropped_ids (a refused copy) at the same time. This is the intended meaning: one copy of the id loaded, another was refused.",
   "op": "load",

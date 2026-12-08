@@ -1,6 +1,7 @@
 {
   "id": "DEL-02",
   "spec_version": "0.1",
+  "level": "core",
   "title": "tombstone in bundle B blocks stale record carried by bundle A",
   "op": "load",
   "input": {

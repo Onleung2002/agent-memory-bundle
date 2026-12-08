@@ -1,6 +1,7 @@
 {
   "id": "DEL-05",
   "spec_version": "0.1",
+  "level": "core",
   "title": "import removes a store record targeted by an incoming tombstone; the tombstone itself is retained",
   "comment": "A-19 / SPEC 1.2 — tombstone-first deletion covers BOTH sides — any store record whose id is targeted by a (store or incoming) tombstone is removed, incoming records are then added, and the tombstone persists in the merged state (L2 propagation is built on this).",
   "op": "import",

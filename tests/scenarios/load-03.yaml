@@ -1,6 +1,7 @@
 {
   "id": "LOAD-03",
   "spec_version": "0.1",
+  "level": "core",
   "title": "non-ASCII (Cantonese) body loads and its digest is sha256 over raw-UTF8 canonical bytes, no escape",
   "comment": "A-01 / SPEC 1.4 — canonical JSON emits UTF-8 characters verbatim (ensure_ascii=false semantics), never \\uXXXX escapes, so the content digest is sha256 over the raw-UTF8 canonical bytes of the body string. Runner support — the explicit per-id 'digests' expect field checks integrity.digest against the literal hex below (computed as sha256(canonical_bytes(body))); 'digests_valid' alone would only check self-consistency.",
   "op": "load",

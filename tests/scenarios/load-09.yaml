@@ -1,6 +1,7 @@
 {
   "id": "LOAD-09",
   "spec_version": "0.1",
+  "level": "core",
   "title": "digest-failed lifecycle=deleted copy produces no deletion signal and is reported",
   "comment": "A-21 + audit 10: a lifecycle=deleted copy whose digest FAILS yields no id-wide deletion signal (it cannot exclude the live id) and its id is reported in dropped_ids. The live copy of the same id still loads.",
   "op": "load",

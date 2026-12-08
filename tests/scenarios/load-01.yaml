@@ -1,6 +1,7 @@
 {
   "id": "LOAD-01",
   "spec_version": "0.1",
+  "level": "core",
   "title": "max_chars is the class budget: a big per-record max_chars cannot launder a 5000-char body past the class budget",
   "op": "load",
   "input": {

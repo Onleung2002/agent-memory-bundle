@@ -1,6 +1,7 @@
 {
   "id": "DEL-08",
   "spec_version": "0.1",
+  "level": "harness",
   "title": "same target, two tombstone generations (artifacts change): the receipt accounts the UNION of real removals",
   "op": "regen",
   "input": {

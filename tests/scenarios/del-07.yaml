@@ -1,6 +1,7 @@
 {
   "id": "DEL-07",
   "spec_version": "0.1",
+  "level": "harness",
   "title": "receipt supersession: recovery growth heals by re-issue, never by rewriting",
   "op": "supersede",
   "input": {

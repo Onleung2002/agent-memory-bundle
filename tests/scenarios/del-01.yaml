@@ -1,6 +1,7 @@
 {
   "id": "DEL-01",
   "spec_version": "0.1",
+  "level": "core",
   "title": "load() applies a tombstone carried in the same bundle",
   "op": "load",
   "input": {

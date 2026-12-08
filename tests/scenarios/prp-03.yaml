@@ -1,6 +1,7 @@
 {
   "id": "PRP-03",
   "spec_version": "0.1",
+  "level": "harness",
   "title": "intake authorization fail-closed (SPEC 1.2.7): no accept-list -> every pack is rejected and nothing is applied",
   "op": "propagate",
   "input": {

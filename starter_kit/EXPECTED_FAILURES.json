@@ -1,0 +1,5 @@
+{
+  "kit_version": "0.1.0",
+  "implementation": "none — this is the kit's empty template; an implementation copies this file into its own repo and declares its known failures (SPEC 3 expected-failures baseline, PROTOCOL.md section 6)",
+  "expected_failures": []
+}

@@ -1,6 +1,7 @@
 {
   "id": "DEL-10",
   "spec_version": "0.1",
+  "level": "harness",
   "title": "receipt inventory binds the deletion-time store set; check_inventory flags later divergence",
   "op": "supersede",
   "input": {

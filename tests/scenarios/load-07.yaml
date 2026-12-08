@@ -1,6 +1,7 @@
 {
   "id": "LOAD-07",
   "spec_version": "0.1",
+  "level": "core",
   "title": "digest-failed record is reported in dropped_ids, not silently discarded",
   "comment": "A-21 / SPEC 3a (v0.2 API amendment 1): one digest-valid record and one whose integrity digest no longer matches its body. The forged copy must not load and its id must appear in LoadResult.dropped_ids exactly once.",
   "op": "load",

@@ -1,6 +1,7 @@
 {
   "id": "LOAD-02",
   "spec_version": "0.1",
+  "level": "core",
   "title": "duplicate bundle ids: tiebreak by canonical content digest, independent of input order",
   "op": "load",
   "input": {

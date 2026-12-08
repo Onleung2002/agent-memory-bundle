@@ -1,6 +1,7 @@
 {
   "id": "DEL-04",
   "spec_version": "0.1",
+  "level": "core",
   "title": "import dedupes tombstones by target_id: latest deleted_at wins, derived_artifacts UNION",
   "op": "import",
   "input": {

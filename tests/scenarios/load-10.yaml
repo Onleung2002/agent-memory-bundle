@@ -1,6 +1,7 @@
 {
   "id": "LOAD-10",
   "spec_version": "0.1",
+  "level": "core",
   "title": "tombstoned id is filtered, not dropped: absent from records and from dropped_ids",
   "comment": "A-21 / SPEC 3a: tombstone filtering is expected load_policy outcome, not an integrity failure. The declared empty dropped_ids pins the id staying OUT of the report channel.",
   "op": "load",

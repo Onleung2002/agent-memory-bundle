@@ -1,6 +1,7 @@
 {
   "id": "LOAD-12",
   "spec_version": "0.1",
+  "level": "core",
   "title": "dropped_ids determinism: bundle order two of two (reversed)",
   "comment": "A-21 / SPEC 3a: reversed input order of the LOAD-11 bundle set. The expected dropped_ids and record_ids are identical to LOAD-11.",
   "op": "load",

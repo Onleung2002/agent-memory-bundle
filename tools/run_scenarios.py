@@ -1,16 +1,44 @@
 #!/usr/bin/env python3
 """SC-SUITE-01: versioned conformance scenarios, public API only.
 
-Executes every tests/scenarios/*.yaml against the public MBCP API
-(`mbcp.load`, `mbcp.import_bundle`, `mbcp.canonical_bytes`) — no white-box
-imports — and checks the deterministic expected outcome.
+Executes tests/scenarios/*.yaml against the public MBCP API — no
+white-box imports — and checks the deterministic expected outcome.
 
-Scenario files are YAML 1.2 documents in JSON syntax (JSON is a subset of
-YAML 1.2), so the runner stays pure-stdlib. Format:
+Two tiers (A-42 disposition (ii) "graded entry", Isaac ruling; the
+SPEC 3 R1 amendment adds the per-scenario ``level`` field):
+
+- **core tier** — scenarios whose whole run needs only the SPEC 3a
+  entry contract: the four callables ``load`` / ``import_bundle`` /
+  ``canonical_bytes`` / ``canonical_sha256``. This is the tier an
+  external implementation runs on day one (entry contract form (i),
+  SPEC 3a); the starter kit's P0 self-check subset is drawn from it.
+- **harness tier** — scenarios that exercise the L1-L4 reference
+  surface: ``L1DeletionService``, ``authorize_source``,
+  ``export_propagation_pack``, ``import_propagation_pack``,
+  ``read_propagation_journal``, ``generate_keypair`` and
+  ``mbcp.attestation.key_id_for_pubkey``. The harness tier is OPTIONAL
+  for external implementations and is NOT part of the 3a entry
+  contract; it validates the reference implementation's L1-L4
+  behaviour (badge-level evidence runs the full suite).
+
+Tier import surfaces are normative: the core tier must never touch the
+harness surface (an implementation exposing only the four 3a callables
+must be able to run every core scenario), and the harness surface is
+resolved lazily so this module imports cleanly even where no ``mbcp``
+package exists at all.
+
+Every scenario file carries a top-level ``level`` field ("core" |
+"harness", SPEC 3 R1 amendment). The runner refuses (exit 2) files
+with a missing/unknown level, an unknown op, or an op/level mismatch
+(load/import are core; supersede/regen/propagate are harness).
+
+Scenario files are YAML 1.2 documents in JSON syntax (JSON is a subset
+of YAML 1.2), so the runner stays pure-stdlib. Format:
 
     {
       "id": "DEL-01",
       "spec_version": "0.1",
+      "level": "core",
       "title": "...",
       "op": "load" | "import",          # default "load"
       "input": {"bundles": [...]},      # load
@@ -33,6 +61,7 @@ YAML 1.2), so the runner stays pure-stdlib. Format:
 
     {
       "id": "PRP-01",
+      "level": "harness",
       "title": "cross-root propagation removes a stale destination copy",
       "op": "propagate",
       "input": {
@@ -51,6 +80,7 @@ YAML 1.2), so the runner stays pure-stdlib. Format:
 
     {
       "id": "DEL-07",
+      "level": "harness",
       "title": "receipt supersession: under-report retry re-issues a chain tail",
       "op": "supersede",
       "input": {
@@ -60,7 +90,7 @@ YAML 1.2), so the runner stays pure-stdlib. Format:
                                 # digest), then recover() grows the log
       },
       "expect": {
-        "first_receipt_ok": false,      # original receipt under-reports
+        "first_receipt_ok": false,      # original receipt under-report
         "tail_ok": true,                # re-issued chain tail verifies ok
         "old_receipt_ok": false,        # superseded receipt stays ok:false
         "final_receipt_count": 2        # no-growth retries add nothing
@@ -75,40 +105,138 @@ The propagate op builds two real service roots in a temp dir (a pure-data
 scenario cannot express two roots), runs the deletes on the source, exports
 a propagation pack, imports it into the destination, then re-reads the
 destination manifests and load()s them — all through the public API.
+
+Usage:
+    python3 tools/run_scenarios.py            # all scenarios, reference impl
+    python3 tools/run_scenarios.py --tier core
+    python3 tools/run_scenarios.py --tier harness
+    python3 tools/run_scenarios.py --tier core --adapter path/to/adapter.py
+    python3 tools/run_scenarios.py --scenarios-dir DIR
+
+--adapter names a Python module (dotted name or .py file path) exposing
+the four SPEC 3a callables — entry contract form (i). With --adapter,
+--tier harness is rejected (the harness surface is not part of the
+entry contract); --tier all runs the core subset against the adapter
+and reports harness scenarios as skipped. Without --adapter the
+reference ``mbcp`` package is used and every tier runs.
 """
 
+import argparse
 import hashlib
+import importlib
+import importlib.util
 import json
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from mbcp import (  # public API only
-    L1DeletionService,
-    authorize_source,
-    canonical_bytes,
-    canonical_sha256,
-    export_propagation_pack,
-    import_bundle,
-    import_propagation_pack,
-    load,
-    read_propagation_journal,
-)
-
 SCENARIO_DIR = REPO_ROOT / "tests" / "scenarios"
 
+# Normative tier import surfaces (see module docstring). The core tier
+# is exactly the SPEC 3a entry contract; nothing else may be required
+# to run a core scenario.
+CORE_API = ("load", "import_bundle", "canonical_bytes", "canonical_sha256")
+HARNESS_API = (
+    "L1DeletionService",
+    "authorize_source",
+    "export_propagation_pack",
+    "import_propagation_pack",
+    "read_propagation_journal",
+    "generate_keypair",
+)
+OP_TIER = {
+    "load": "core",
+    "import": "core",
+    "supersede": "harness",
+    "regen": "harness",
+    "propagate": "harness",
+}
 
-def _body_digest(body):
-    return hashlib.sha256(canonical_bytes(body)).hexdigest()
+
+class ContractError(Exception):
+    """Usage/contract failure (exit 2) — not a scenario failure."""
 
 
-def _check_load(scenario, expect):
+def _import_adapter(spec):
+    """Load an adapter module by dotted name or .py file path."""
+    if spec.endswith(".py") or "/" in spec or "\\" in spec:
+        path = Path(spec)
+        if not path.is_file():
+            raise ContractError(f"adapter file not found: {spec}")
+        mod_spec = importlib.util.spec_from_file_location("mbcp_adapter", path)
+        module = importlib.util.module_from_spec(mod_spec)
+        # register before exec (same spawn-pickling rationale as
+        # tools/run_tests.py)
+        sys.modules[mod_spec.name] = module
+        mod_spec.loader.exec_module(module)
+        return module
+    return importlib.import_module(spec)
+
+
+def _resolve(module, names, surface):
+    missing = [n for n in names if not callable(getattr(module, n, None))]
+    if missing:
+        raise ContractError(
+            f"{surface} surface incomplete: "
+            f"{getattr(module, '__name__', module)!r} does not expose "
+            + ", ".join(missing)
+        )
+    return SimpleNamespace(**{n: getattr(module, n) for n in names})
+
+
+def _load_core_api(adapter):
+    module = (
+        _import_adapter(adapter) if adapter else importlib.import_module("mbcp")
+    )
+    return _resolve(module, CORE_API, "core (SPEC 3a entry contract)")
+
+
+def _load_harness_api():
+    module = importlib.import_module("mbcp")
+    api = _resolve(module, HARNESS_API, "harness (L1-L4 reference)")
+    attestation = importlib.import_module("mbcp.attestation")
+    key_id = getattr(attestation, "key_id_for_pubkey", None)
+    if not callable(key_id):
+        raise ContractError(
+            "harness (L1-L4 reference) surface incomplete: "
+            "mbcp.attestation.key_id_for_pubkey is not callable"
+        )
+    api.key_id_for_pubkey = key_id
+    return api
+
+
+def _load_scenario(path):
+    scenario = json.loads(path.read_text(encoding="utf-8"))
+    level = scenario.get("level")
+    if level not in ("core", "harness"):
+        raise ContractError(
+            f"{path.name}: missing or unknown level {level!r} (SPEC 3 R1: "
+            "every scenario carries a top-level level of 'core' or 'harness')"
+        )
+    op = scenario.get("op", "load")
+    want = OP_TIER.get(op)
+    if want is None:
+        raise ContractError(f"{path.name}: unknown op {op!r}")
+    if want != level:
+        raise ContractError(
+            f"{path.name}: op {op!r} belongs to the {want} tier but the "
+            f"file declares level {level!r}"
+        )
+    return scenario
+
+
+def _body_digest(core, body):
+    return hashlib.sha256(core.canonical_bytes(body)).hexdigest()
+
+
+def _check_load(core, harness, scenario, expect):
     failures = []
     try:
-        result = load(scenario["input"]["bundles"])
+        result = core.load(scenario["input"]["bundles"])
     except Exception as err:  # noqa: BLE001
         if expect.get("error") == type(err).__name__:
             return []
@@ -137,7 +265,7 @@ def _check_load(scenario, expect):
 
     if expect.get("digests_valid"):
         for r in records:
-            if _body_digest(r["body"]) != r["integrity"]["digest"]:
+            if _body_digest(core, r["body"]) != r["integrity"]["digest"]:
                 failures.append(f"{r['id']}: digest does not match body")
 
     # explicit per-id expected digests (raw-UTF8 canonical bytes, SPEC 1.4)
@@ -157,10 +285,12 @@ def _check_load(scenario, expect):
     return failures
 
 
-def _check_import(scenario, expect):
+def _check_import(core, harness, scenario, expect):
     failures = []
     try:
-        merged = import_bundle(scenario["input"]["store"], scenario["input"]["bundle"])
+        merged = core.import_bundle(
+            scenario["input"]["store"], scenario["input"]["bundle"]
+        )
     except Exception as err:  # noqa: BLE001
         if expect.get("error") == type(err).__name__:
             return []
@@ -203,7 +333,7 @@ def _check_import(scenario, expect):
     return failures
 
 
-def _check_propagate(scenario, expect):
+def _check_propagate(core, harness, scenario, expect):
     """Cross-root story: source deletes -> export pack -> dest imports.
 
     Two real service roots in a temp dir (a pure-data scenario cannot hold
@@ -213,10 +343,10 @@ def _check_propagate(scenario, expect):
     failures = []
     fixed_now = "2026-11-06T00:00:00Z"
     with tempfile.TemporaryDirectory() as tmp:
-        source = L1DeletionService(
+        source = harness.L1DeletionService(
             Path(tmp) / "source", clock=lambda: fixed_now
         )
-        dest = L1DeletionService(Path(tmp) / "dest", clock=lambda: fixed_now)
+        dest = harness.L1DeletionService(Path(tmp) / "dest", clock=lambda: fixed_now)
         for manifest in scenario["input"].get("source_bundles", []):
             source.put_bundle(manifest)
         dest_ids = []
@@ -231,7 +361,7 @@ def _check_propagate(scenario, expect):
                     deletion["target_id"],
                     deletion["reason"],
                 )
-            pack = export_propagation_pack(
+            pack = harness.export_propagation_pack(
                 source,
                 scenario["input"].get("export_targets") or None,
                 source_root="root-source-scenario",
@@ -247,21 +377,19 @@ def _check_propagate(scenario, expect):
             if scenario["input"].get("authorize_wrong_key"):
                 # accept-list configured but with an UNRELATED key: the
                 # pack's key_id is unknown -> AuthorizationRejectedError
-                from mbcp import generate_keypair
-                from mbcp.attestation import key_id_for_pubkey
-                foreign = generate_keypair()
-                authorize_source(
+                foreign = harness.generate_keypair()
+                harness.authorize_source(
                     dest.root,
-                    key_id_for_pubkey(foreign.pubkey),
+                    harness.key_id_for_pubkey(foreign.pubkey),
                     foreign.pubkey_hex,
                 )
             elif not scenario["input"].get("no_authorize"):
-                authorize_source(
+                harness.authorize_source(
                     dest.root,
                     pack["pack"]["key_id"],
                     pack["pack"]["attestation_pubkey"],
                 )
-            import_propagation_pack(dest.root, pack, now=fixed_now)
+            harness.import_propagation_pack(dest.root, pack, now=fixed_now)
         except Exception as err:  # noqa: BLE001
             if expect.get("error") != type(err).__name__:
                 return [f"unexpected {type(err).__name__}: {err}"]
@@ -271,7 +399,7 @@ def _check_propagate(scenario, expect):
 
         if "dest_record_ids" in expect:
             try:
-                records = load([dest.get_bundle(bid) for bid in dest_ids]).records
+                records = core.load([dest.get_bundle(bid) for bid in dest_ids]).records
             except Exception as err:  # noqa: BLE001
                 return [f"dest load failed: {type(err).__name__}: {err}"]
             ids = [r["id"] for r in records]
@@ -281,7 +409,7 @@ def _check_propagate(scenario, expect):
                 )
 
         if "journal_status" in expect:
-            entries = read_propagation_journal(dest.root)
+            entries = harness.read_propagation_journal(dest.root)
             got = entries[-1]["status"] if entries else None
             if got != expect["journal_status"]:
                 failures.append(
@@ -290,7 +418,7 @@ def _check_propagate(scenario, expect):
     return failures
 
 
-def _check_inventory_key(service, expect, failures):
+def _check_inventory_key(core, service, expect, failures):
     """The digests compare mode gains the inventory_digest (audit §13):
     ``expect["digests"]["@inventory"]`` is the expected canonical digest
     of the root's LIVE sorted bundle-id set. Cross-root reconciliation
@@ -299,12 +427,12 @@ def _check_inventory_key(service, expect, failures):
     want = expect.get("digests", {}).get("@inventory")
     if want is None:
         return
-    got = canonical_sha256(service.bundle_inventory())
+    got = core.canonical_sha256(service.bundle_inventory())
     if got != want:
         failures.append(f"inventory_digest: want {want}, got {got}")
 
 
-def _put_resurrect_bundle(service, manifest):
+def _put_resurrect_bundle(core, service, manifest):
     """Land a resurrection manifest OUT-OF-BAND (write bundles/ directly).
 
     Since M4 round C1 (SPEC 1.2 write boundary, audit §6), put_bundle
@@ -317,10 +445,10 @@ def _put_resurrect_bundle(service, manifest):
     """
     path = service.bundle_path(manifest["bundle"]["id"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(canonical_bytes(manifest))
+    path.write_bytes(core.canonical_bytes(manifest))
 
 
-def _check_supersede(scenario, expect):
+def _check_supersede(core, harness, scenario, expect):
     """Receipt supersession story (SPEC 1.2.2): delete -> recovery growth
     makes the first receipt under-report -> delete() retry re-issues a
     superseding chain-tail receipt covering every known removal, and the
@@ -335,7 +463,7 @@ def _check_supersede(scenario, expect):
     deletion = inp["delete"]
     args = (deletion["bundle_id"], deletion["target_id"], deletion["reason"])
     with tempfile.TemporaryDirectory() as tmp:
-        service = L1DeletionService(
+        service = harness.L1DeletionService(
             Path(tmp) / "root", clock=lambda: fixed_now
         )
         for manifest in inp.get("bundles", []):
@@ -344,7 +472,7 @@ def _check_supersede(scenario, expect):
         for manifest in inp.get("resurrect", []):
             # UPDATED-PIN (M4 round C1): resurrection bypasses the write
             # boundary, exactly like the legacy/attack producer it models.
-            _put_resurrect_bundle(service, manifest)
+            _put_resurrect_bundle(core, service, manifest)
         if inp.get("recover"):
             service.recover()
 
@@ -411,7 +539,7 @@ def _check_supersede(scenario, expect):
                         f"bundle id {expect['inventory_divergence_names']!r}: "
                         f"{check['problems']}"
                     )
-        _check_inventory_key(service, expect, failures)
+        _check_inventory_key(core, service, expect, failures)
 
         # a no-growth retry must return the chain tail and write nothing
         again = service.delete(*args)
@@ -427,7 +555,7 @@ def _check_supersede(scenario, expect):
     return failures
 
 
-def _check_regen(scenario, expect):
+def _check_regen(core, harness, scenario, expect):
     """Two tombstone generations for one target (adversarial audit HIGH#1,
     Repro A): delete -> the target resurrects with a DIFFERENT digest ->
     re-delete naming a new derived artifact splits the tombstone
@@ -442,7 +570,7 @@ def _check_regen(scenario, expect):
     deletion = inp["delete"]
     args = (deletion["bundle_id"], deletion["target_id"], deletion["reason"])
     with tempfile.TemporaryDirectory() as tmp:
-        service = L1DeletionService(
+        service = harness.L1DeletionService(
             Path(tmp) / "root", clock=lambda: fixed_now
         )
         for manifest in inp.get("bundles", []):
@@ -452,7 +580,7 @@ def _check_regen(scenario, expect):
         for manifest in inp.get("resurrect", []):
             # UPDATED-PIN (M4 round C1): resurrection bypasses the write
             # boundary, exactly like the legacy/attack producer it models.
-            _put_resurrect_bundle(service, manifest)
+            _put_resurrect_bundle(core, service, manifest)
         second = service.delete(
             *args, derived_artifacts=inp.get("new_artifacts", [])
         )
@@ -492,22 +620,96 @@ def _check_regen(scenario, expect):
     return failures
 
 
-def main():
-    files = sorted(SCENARIO_DIR.glob("*.yaml"))
+_CHECKERS = {
+    "load": _check_load,
+    "import": _check_import,
+    "propagate": _check_propagate,
+    "supersede": _check_supersede,
+    "regen": _check_regen,
+}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="MBCP conformance scenario runner (core + harness tiers)"
+    )
+    parser.add_argument(
+        "--tier",
+        choices=("all", "core", "harness"),
+        default="all",
+        help="which tier to run (default: all)",
+    )
+    parser.add_argument(
+        "--adapter",
+        default=None,
+        help="Python module (dotted name or .py path) exposing the four "
+        "SPEC 3a callables; default is the reference mbcp package",
+    )
+    parser.add_argument(
+        "--scenarios-dir",
+        default=str(SCENARIO_DIR),
+        help="directory of scenario .yaml files (default: tests/scenarios)",
+    )
+    args = parser.parse_args(argv)
+
+    if args.adapter and args.tier == "harness":
+        print(
+            "error: --tier harness exercises the L1-L4 reference surface, "
+            "which is not part of the SPEC 3a entry contract — run it "
+            "against the reference implementation (no --adapter)",
+            file=sys.stderr,
+        )
+        return 2
+
+    scenario_dir = Path(args.scenarios_dir)
+    files = sorted(scenario_dir.glob("*.yaml"))
     if not files:
-        print(f"no scenarios found in {SCENARIO_DIR}", file=sys.stderr)
+        print(f"no scenarios found in {scenario_dir}", file=sys.stderr)
         return 1
+
+    try:
+        scenarios = [(_load_scenario(path), path) for path in files]
+        core = _load_core_api(args.adapter)
+    except ContractError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+
+    selected = []
+    skipped = []
+    for scenario, path in scenarios:
+        if args.tier != "all" and scenario["level"] != args.tier:
+            continue
+        if scenario["level"] == "harness" and args.adapter:
+            skipped.append(
+                (scenario, path, "harness tier is not part of the SPEC 3a "
+                 "entry contract")
+            )
+            continue
+        selected.append((scenario, path))
+
+    harness = None
+    if any(s["level"] == "harness" for s, _ in selected):
+        try:
+            harness = _load_harness_api()
+        except ContractError as err:
+            if args.tier == "harness":
+                print(f"error: {err}", file=sys.stderr)
+                return 2
+            # optional tier: report the harness scenarios as skipped
+            # rather than dying at import (the pre-split runner failed
+            # here with a bare ImportError — ext-sim finding f01)
+            still = []
+            for scenario, path in selected:
+                if scenario["level"] == "harness":
+                    skipped.append((scenario, path, str(err)))
+                else:
+                    still.append((scenario, path))
+            selected = still
+
     passed = failed = 0
-    for path in files:
-        scenario = json.loads(path.read_text(encoding="utf-8"))
-        op = scenario.get("op", "load")
-        checker = {
-            "import": _check_import,
-            "propagate": _check_propagate,
-            "supersede": _check_supersede,
-            "regen": _check_regen,
-        }.get(op, _check_load)
-        failures = checker(scenario, scenario.get("expect", {}))
+    for scenario, path in selected:
+        checker = _CHECKERS[scenario.get("op", "load")]
+        failures = checker(core, harness, scenario, scenario.get("expect", {}))
         if failures:
             failed += 1
             print(f"FAIL {scenario['id']} ({path.name})")
@@ -516,7 +718,12 @@ def main():
         else:
             passed += 1
             print(f"PASS {scenario['id']} ({path.name})")
-    print(f"\n{passed} passed, {failed} failed ({len(files)} scenarios)")
+    for scenario, path, reason in skipped:
+        print(f"SKIP {scenario['id']} ({path.name}) — {reason}")
+
+    attempted = len(selected) + len(skipped)
+    skip_part = f", {len(skipped)} skipped" if skipped else ""
+    print(f"\n{passed} passed, {failed} failed{skip_part} ({attempted} scenarios)")
     return 1 if failed else 0
 
 

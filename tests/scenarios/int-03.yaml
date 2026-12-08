@@ -1,6 +1,7 @@
 {
   "id": "INT-03",
   "spec_version": "0.1",
+  "level": "core",
   "title": "a record with a non-string body is dropped silently on load; remaining records load",
   "comment": "A-07 / SPEC 1.6 (layered resolution) — the build path rejects a non-string body via validation (SPEC 1.5), but the load path is a tolerant reader — such a record is DROPPED silently, no exception, and never reaches budget accounting. The dropped-ids report channel is deferred to v0.2 (SPEC 3a) and is deliberately not exercised here. rec-num carries a VALID digest over its numeric body so the scenario isolates the body-type drop from the digest-mismatch drop (INT-01).",
   "op": "load",
