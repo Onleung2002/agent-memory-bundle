@@ -1,6 +1,6 @@
 # MBCP SPEC — v0.1（草案，凍結前）
 
-> 狀態：v0.1 凍結條件未達（見 GOVERNANCE.md）。本檔係 profile 規範嘅骨架；實作細節以 schemas/ + tests/ 為準。
+> 狀態：v0.1 凍結條件未達（見 GOVERNANCE.md）。本檔係 profile 規範嘅骨架；實作細節以 schemas/、tests/ 及 starter_kit/PROTOCOL.md 為準。
 
 > **v0.2 API amendment 1: dropped-ids channel (2026-11)** — `load()` 回傳形態改為 `LoadResult`（§3a）；bundle schema 零改動。SPEC 整體版本仍為 v0.1，正式 v0.2 等 spec consolidation（G1 前）。
 
