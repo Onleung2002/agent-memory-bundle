@@ -1,0 +1,621 @@
+#!/usr/bin/env python3
+"""prove_red.py — one-command proof that this repo's own checks go red.
+
+Every pinned rule in this repo is only worth as much as the suite's
+ability to FAIL when the rule is broken. This tool makes that
+failure mode public and rerunnable: for each case it applies one exact,
+reviewed source mutation to the working tree, runs the smallest test
+command that is supposed to catch it, and asserts the command exits
+non-zero (RED). A mutation that leaves the command green is reported
+STAYED GREEN and fails the whole run — a mutation the suite cannot see
+is a pin gap, and hiding it would make this tool a decoration.
+
+The output is self-reported and bound to the stated commit: it shows
+that at <commit>, these N mutations each turn a named check red. It
+does not re-verify anything about the outside world or about any
+deployment; the protection surface itself is the suite plus the
+registry Evidence Pack.
+
+Safety contract (refuses to run otherwise):
+
+- the working tree must be clean (``git status --porcelain`` empty)
+  before the first case, and is re-checked after the last one;
+- each mutation is an exact text replacement that must match its target
+  exactly once; after patching, the old text must be gone and the new
+  text present (a replacement that missed is an error, never a silent
+  no-op "mutation");
+- restore happens in a ``finally`` per case and only ever names that
+  case's own files (never a blanket tree restore, so unrelated edits
+  elsewhere can not be swept away);
+- every command runs with the repository root as cwd; pure stdlib.
+
+Usage:
+    python3 tools/prove_red.py              # run every case
+    python3 tools/prove_red.py --only SUB   # run cases whose name contains SUB
+    python3 tools/prove_red.py --list       # print the case table
+
+Internal (used as the per-case "command that must fail"):
+    python3 tools/prove_red.py --run tests/test_x.py::test_a [...]
+
+``--run`` executes named zero-argument test functions with the same
+module-loading rules as tools/run_tests.py's stdlib fallback. Exit 0 =
+all passed, 1 = at least one raised, 2 = harness error (missing test,
+import failure) — a 2 is reported as ERROR, not RED, so a deleted pin
+can never masquerade as a caught mutation.
+
+Receipt (last line): prove-red v1 commit=<HEAD sha> cases=N red=N stayed_green=0
+Exit 0 if and only if every case went RED.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SELF = Path(__file__).resolve()
+
+# ---------------------------------------------------------------- cases
+# Each case: (name, patches, command specs).
+# - patches: list of (repo-relative path, exact old text, exact new text).
+#   Every old text must occur exactly once in its file.
+# - specs: test targets "tests/test_x.py::test_name" run via --run; the
+#   command must exit non-zero for the case to count as RED.
+# - post: optional argv run after patching (must exit 0) — used where the
+#   honest form of the mutation includes regenerating a derived file.
+# - also_restore: extra tracked files the post step rewrites; restored
+#   together with the patched files in the case's finally.
+
+CASES = [
+    {
+        "name": "consent-secret-exportable-flip",
+        # _check_secret_exportable: secret + exportable must be rejected.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                '        and consent.get("exportable") is True\n',
+                '        and consent.get("exportable") is False\n',
+            )
+        ],
+        "specs": [
+            "tests/test_sensitivity_invariant.py::test_make_record_rejects_secret_exportable",
+            "tests/test_sensitivity_invariant.py::test_build_bundle_rejects_secret_exportable_record",
+        ],
+    },
+    {
+        "name": "merge-dedupe-tiebreak-reversed",
+        # Mixed-mode dedupe resolves by record digest via max(); min()
+        # silently picks the other winner.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                "        winners.append(max(group, key=lambda rk: canonical_sha256(rk[0])))\n",
+                "        winners.append(min(group, key=lambda rk: canonical_sha256(rk[0])))\n",
+            )
+        ],
+        "specs": [
+            "tests/test_merge_modes.py::test_sc_merge_01_mixed_first_and_last_resolves_by_record_digest",
+            "tests/test_merge_modes.py::test_sc_merge_01_attack_stale_aaa_bundle_cannot_win_by_name",
+        ],
+    },
+    {
+        "name": "parse-gate-float-branch-disabled",
+        # _reject_hostile_values: non-finite floats must be rejected typed.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                "    if isinstance(value, float):\n"
+                "        if not math.isfinite(value):\n",
+                "    if isinstance(value, float):\n"
+                "        if False and not math.isfinite(value):\n",
+            )
+        ],
+        "specs": [
+            "tests/test_hotfix_m3.py::test_nan_float_rejected_typed_on_load",
+        ],
+    },
+    {
+        "name": "pack-digest-drops-source-root",
+        # pack digest binds source_root + tombstone digests; dropping the
+        # root makes two roots' packs collide (ack-attribution hole).
+        "patches": [
+            (
+                "mbcp/propagation.py",
+                "        pack_digest = canonical_sha256({\n"
+                '            "source_root": source_root,\n'
+                '            "tombstone_digests": digests,\n'
+                "        })\n",
+                "        pack_digest = canonical_sha256({\n"
+                '            "tombstone_digests": digests,\n'
+                "        })\n",
+            )
+        ],
+        "specs": [
+            "tests/test_propagation.py::test_same_tombstone_set_from_two_roots_is_different_packs",
+        ],
+    },
+    {
+        "name": "ed25519-malleability-scalar-check-off",
+        # RFC 8032 5.1.7 step 1: S must decode into [0, L).
+        "patches": [
+            (
+                "mbcp/_ed25519.py",
+                "    if S >= _l:\n",
+                "    if False and S >= _l:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_ed25519.py::test_malleated_signature_scalars_are_rejected",
+        ],
+    },
+    {
+        "name": "journal-first-write-order-inverted",
+        # Tombstone durability: the journal append must land BEFORE the
+        # manifest rewrite, or a crash can lose the deletion evidence.
+        "patches": [
+            (
+                "mbcp/deletion.py",
+                "        if not any(t == tombstone for t in journal_entries):\n"
+                "            self._append_journal(tombstone)\n"
+                "\n"
+                "        # 2. durable evidence of WHAT is removed (the digests), so a retry\n",
+                "        # 2. durable evidence of WHAT is removed (the digests), so a retry\n",
+            ),
+            (
+                "mbcp/deletion.py",
+                "            validate_bundle(manifest)\n"
+                "            _atomic_write(path, canonical_bytes(manifest))\n"
+                "\n"
+                "        # 4. verify actual absence before claiming success.\n",
+                "            validate_bundle(manifest)\n"
+                "            _atomic_write(path, canonical_bytes(manifest))\n"
+                "\n"
+                "        if not any(t == tombstone for t in journal_entries):\n"
+                "            self._append_journal(tombstone)\n"
+                "\n"
+                "        # 4. verify actual absence before claiming success.\n",
+            ),
+        ],
+        "specs": [
+            "tests/test_deletion_durability.py::test_journal_fsync_happens_before_manifest_rewrite",
+            "tests/test_deletion_l1.py::test_tombstone_is_durable_before_manifest_rewrite",
+        ],
+    },
+    {
+        "name": "put-bundle-tombstone-boundary-removed",
+        # Write boundary: any copy of a journal-tombstoned id is rejected
+        # at ingest, id-level.
+        "patches": [
+            (
+                "mbcp/deletion.py",
+                '        for record in manifest["records"]:\n'
+                '            if normalize_id(record["id"]) in tombstoned_ids:\n'
+                "                raise TombstonedIdRejectedError(\n"
+                '                    f"record id {record[\'id\']!r} is tombstoned in the "\n'
+                '                    "journal; refusing to ingest a copy of a deleted id "\n'
+                '                    "(SPEC 1.2 write boundary, audit §6)"\n'
+                "                )\n",
+                "",
+            )
+        ],
+        "specs": [
+            "tests/test_deletion_l1.py::test_put_bundle_rejects_any_copy_of_tombstoned_id",
+            "tests/test_roundc3.py::test_put_bundle_rejects_case_variant_of_tombstoned_id",
+        ],
+    },
+    {
+        "name": "receipt-chain-tail-reversed",
+        # _latest_receipt: the chain tail is the NEWEST verifying
+        # candidate (pool[-1] after sort), never the oldest.
+        "patches": [
+            (
+                "mbcp/deletion.py",
+                "        return pool[-1]\n",
+                "        return pool[0]\n",
+            )
+        ],
+        "specs": [
+            "tests/test_mbcp_mini_pins.py::test_latest_receipt_returns_newest_verifying_candidate",
+            "tests/test_mbcp_mini_pins.py::test_latest_receipt_equal_issued_at_tiebreaks_to_greatest_id",
+        ],
+    },
+    {
+        "name": "evidence-removals-sort-reversed",
+        # The durable removal-evidence file lists removals in canonical
+        # sorted order — byte-level, not set-equal.
+        "patches": [
+            (
+                "mbcp/deletion.py",
+                '        data["removals"].sort(\n'
+                '            key=lambda e: (e["bundle_id"], e["record_id"], e["digest"])\n'
+                "        )\n",
+                '        data["removals"].sort(\n'
+                '            key=lambda e: (e["bundle_id"], e["record_id"], e["digest"]),\n'
+                "            reverse=True,\n"
+                "        )\n",
+            )
+        ],
+        "specs": [
+            "tests/test_mbcp_mini_pins.py::test_evidence_removals_written_in_canonical_sorted_order",
+        ],
+    },
+    {
+        "name": "core-tier-api-surface-widened",
+        # The core tier's import surface is exactly the SPEC 3a four;
+        # smuggling a harness name in must break the sandbox run.
+        "patches": [
+            (
+                "tools/run_scenarios.py",
+                'CORE_API = ("load", "import_bundle", "canonical_bytes", "canonical_sha256")\n',
+                'CORE_API = ("load", "import_bundle", "canonical_bytes", "canonical_sha256", "L1DeletionService")\n',
+            )
+        ],
+        "specs": [
+            "tests/test_starter_kit.py::test_sc_kit_10_core_tier_runs_in_sandbox_without_harness_surface",
+        ],
+    },
+    {
+        "name": "unknown-op-tier-fail-open",
+        # An op the runner does not know is a typed contract error
+        # (fail-closed), never silently assigned to a tier.
+        "patches": [
+            (
+                "tools/run_scenarios.py",
+                "    want = OP_TIER.get(op)\n",
+                '    want = OP_TIER.get(op, "core")\n',
+            )
+        ],
+        "specs": [
+            "tests/test_starter_kit.py::test_sc_kit_15_missing_or_mismatched_level_rejected",
+        ],
+    },
+    {
+        "name": "scenario-level-defaults-to-core",
+        # Every scenario must DECLARE its level; a missing level is a
+        # contract error, not a default.
+        "patches": [
+            (
+                "tools/run_scenarios.py",
+                '    level = scenario.get("level")\n',
+                '    level = scenario.get("level", "core")\n',
+            )
+        ],
+        "specs": [
+            "tests/test_starter_kit.py::test_sc_kit_15_missing_or_mismatched_level_rejected",
+        ],
+    },
+    {
+        "name": "baseline-stale-declaration-branch-removed",
+        # A baseline entry whose scenario now passes is a stale
+        # declaration and must fail the self-check.
+        "patches": [
+            (
+                "starter_kit/run_selfcheck.py",
+                "        elif sid in declared:\n"
+                '            status = "stale-declaration"\n'
+                "            baseline_problems.append(\n"
+                '                f"baseline declares {sid!r} but the scenario passed "\n'
+                '                "(stale baseline entry)"\n'
+                "            )\n"
+                "        else:\n",
+                "        else:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_starter_kit.py::test_sc_kit_24_baseline_stale_declaration_fails",
+        ],
+    },
+    {
+        "name": "baseline-unknown-id-check-removed",
+        # A baseline entry naming a scenario id outside the suite must
+        # fail the self-check.
+        "patches": [
+            (
+                "starter_kit/run_selfcheck.py",
+                "    for sid in declared:\n"
+                "        if sid not in suite_ids:\n"
+                "            baseline_problems.append(\n"
+                '                f"baseline entry names unknown scenario id {sid!r}"\n'
+                "            )\n",
+                "",
+            )
+        ],
+        "specs": [
+            "tests/test_starter_kit.py::test_sc_kit_25_baseline_unknown_id_fails",
+        ],
+    },
+    {
+        "name": "badge-eligibility-ignores-declared-failures",
+        # badge-eligible requires zero failures AND zero declared
+        # known-failures.
+        "patches": [
+            (
+                "starter_kit/run_selfcheck.py",
+                "    eligible = ok and declared_failed == 0\n",
+                "    eligible = ok\n",
+            )
+        ],
+        "specs": [
+            "tests/test_starter_kit.py::test_sc_kit_22_baseline_declared_failures_green_not_badge_eligible",
+        ],
+    },
+    {
+        "name": "snapshot-drift-check-count-only",
+        # Snapshot verification recomputes per-file digests; a count-only
+        # comparison lets content drift through.
+        "patches": [
+            (
+                "starter_kit/run_selfcheck.py",
+                "    if files != recorded:\n"
+                "        raise ContractError(\n"
+                '            "scenario snapshot drift: starter_kit/scenarios/ does not match "\n'
+                '            "KIT_MANIFEST.json (recompute with build_manifest.py or restore "\n'
+                '            "the pinned snapshot)"\n'
+                "        )\n"
+                "    if _combined_digest(files) != snapshot.get(\"combined_digest\"):\n"
+                "        raise ContractError(\n"
+                '            "scenario snapshot combined digest mismatch against "\n'
+                '            "KIT_MANIFEST.json"\n'
+                "        )\n",
+                "    if len(files) != len(recorded):\n"
+                "        raise ContractError(\n"
+                '            "scenario snapshot drift: starter_kit/scenarios/ does not match "\n'
+                '            "KIT_MANIFEST.json (recompute with build_manifest.py or restore "\n'
+                '            "the pinned snapshot)"\n'
+                "        )\n",
+            )
+        ],
+        "specs": [
+            "tests/test_starter_kit.py::test_sc_kit_32_snapshot_drift_rejected_fire_check",
+        ],
+    },
+    {
+        "name": "banned-word-needle-weakened",
+        # The banned-word pin's needles are themselves pinned: a needle
+        # typo'd to a form that matches nothing must trip the fire check.
+        "patches": [
+            (
+                "tests/test_starter_kit_pins.py",
+                '    "forgery" + "-proof",\n',
+                '    "forgery" + "-prof",\n',
+            )
+        ],
+        "specs": [
+            "tests/test_starter_kit_pins.py::test_sc_kit_04_banned_word_pin_fires_on_injected_violation",
+        ],
+    },
+    {
+        "name": "manifest-spec-commit-anchored-to-head",
+        # KIT_MANIFEST spec_commit is anchored to the last SPEC.md commit,
+        # not HEAD. Honest form of the attack: change the anchor AND
+        # regenerate the manifest with the mutated tool.
+        # Caveat: at a HEAD whose tip IS the last SPEC.md-touching commit
+        # the two anchors coincide and this case cannot bite; that state
+        # is visible in the receipt's commit field.
+        "patches": [
+            (
+                "starter_kit/build_manifest.py",
+                '        ["git", "log", "-1", "--format=%H", "--", "SPEC.md"],\n',
+                '        ["git", "rev-parse", "HEAD"],\n',
+            )
+        ],
+        "post": [sys.executable, "starter_kit/build_manifest.py"],
+        "also_restore": ["starter_kit/KIT_MANIFEST.json"],
+        "specs": [
+            "tests/test_starter_kit.py::test_sc_kit_30_manifest_cross_check_recomputed_from_tree",
+        ],
+    },
+]
+
+
+# ------------------------------------------------------------ run mode
+
+
+def _run_specs(specs):
+    """Execute zero-argument test functions; 0 pass / 1 fail / 2 harness."""
+    sys.path.insert(0, str(REPO_ROOT))
+    sys.path.insert(0, str(REPO_ROOT / "tests"))
+    import importlib.util
+    import traceback
+
+    modules = {}
+    failed = 0
+    for spec in specs:
+        file_part, _, name = spec.partition("::")
+        if not name:
+            print(f"harness error: spec {spec!r} is not file::test_name")
+            return 2
+        path = REPO_ROOT / file_part
+        if not path.is_file():
+            print(f"harness error: test file not found: {file_part}")
+            return 2
+        if file_part not in modules:
+            mod_spec = importlib.util.spec_from_file_location(path.stem, path)
+            module = importlib.util.module_from_spec(mod_spec)
+            # register before exec (same rationale as tools/run_tests.py)
+            sys.modules[mod_spec.name] = module
+            try:
+                mod_spec.loader.exec_module(module)
+            except Exception:  # noqa: BLE001
+                print(f"harness error: importing {file_part} raised:")
+                traceback.print_exc()
+                return 2
+            modules[file_part] = module
+        fn = getattr(modules[file_part], name, None)
+        if not callable(fn):
+            print(f"harness error: {spec} names no callable test")
+            return 2
+        try:
+            fn()
+            print(f"PASS {spec}")
+        except Exception:  # noqa: BLE001
+            failed += 1
+            print(f"FAIL {spec}")
+            traceback.print_exc()
+    return 1 if failed else 0
+
+
+# ---------------------------------------------------------- prove mode
+
+
+def _git(*args):
+    return subprocess.run(
+        ["git", *args], cwd=REPO_ROOT, capture_output=True, text=True
+    )
+
+
+def _porcelain():
+    out = _git("status", "--porcelain")
+    if out.returncode != 0:
+        raise SystemExit(f"error: git status failed: {out.stderr.strip()}")
+    return out.stdout
+
+
+def _apply_patch(path, old, new):
+    target = REPO_ROOT / path
+    text = target.read_text(encoding="utf-8")
+    count = text.count(old)
+    if count != 1:
+        raise RuntimeError(
+            f"anchor for {path} matched {count} times (expected exactly 1); "
+            "the source moved — re-anchor this case before trusting it"
+        )
+    patched = text.replace(old, new, 1)
+    if old in patched or new not in patched:
+        raise RuntimeError(f"patch verification failed for {path}")
+    target.write_text(patched, encoding="utf-8")
+
+
+def _restore(files):
+    out = _git("restore", "--", *files)
+    if out.returncode != 0:
+        print(
+            f"FATAL: git restore of {files} failed: {out.stderr.strip()}\n"
+            "the working tree may still hold a mutation — inspect it now",
+            file=sys.stderr,
+        )
+        raise SystemExit(3)
+
+
+def _run_case(case):
+    """Returns 'red' | 'stayed_green' | 'error'."""
+    files = [p for p, _old, _new in case["patches"]]
+    restore = files + [f for f in case.get("also_restore", []) if f not in files]
+    try:
+        for path, old, new in case["patches"]:
+            _apply_patch(path, old, new)
+        post = case.get("post")
+        if post is not None:
+            proc = subprocess.run(
+                post, cwd=REPO_ROOT, capture_output=True, text=True
+            )
+            if proc.returncode != 0:
+                print(
+                    f"  post step failed ({proc.returncode}): "
+                    + (proc.stderr or proc.stdout).strip()[-500:]
+                )
+                return "error"
+        cmd = [sys.executable, str(SELF), "--run", *case["specs"]]
+        proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
+        if proc.returncode == 0:
+            print("  command stayed green; output tail:")
+            for line in (proc.stdout + proc.stderr).splitlines()[-15:]:
+                print(f"    {line}")
+            return "stayed_green"
+        if proc.returncode == 1:
+            return "red"
+        print(
+            f"  harness error (exit {proc.returncode}) — not a caught "
+            "mutation; output tail:"
+        )
+        for line in (proc.stdout + proc.stderr).splitlines()[-15:]:
+            print(f"    {line}")
+        return "error"
+    except RuntimeError as err:
+        print(f"  {err}")
+        return "error"
+    finally:
+        _restore(restore)
+
+
+def _head_sha():
+    out = _git("rev-parse", "HEAD")
+    return out.stdout.strip()
+
+
+def prove(only=None):
+    if _porcelain().strip():
+        print(
+            "error: working tree is not clean (git status --porcelain is "
+            "non-empty).\nprove_red mutates tracked source files in place "
+            "and restores them per case; it refuses to run on a dirty tree "
+            "so a restore can never be confused with your own edits.",
+            file=sys.stderr,
+        )
+        return 2
+
+    cases = [
+        c for c in CASES if only is None or only in c["name"]
+    ]
+    if not cases:
+        print(f"error: no case matches --only {only!r}", file=sys.stderr)
+        return 2
+
+    red = stayed = errors = 0
+    for case in cases:
+        status = _run_case(case)
+        if status == "red":
+            red += 1
+            print(f"RED {case['name']}")
+        elif status == "stayed_green":
+            stayed += 1
+            print(f"STAYED GREEN {case['name']}")
+        else:
+            errors += 1
+            print(f"ERROR {case['name']}")
+
+    dirty = _porcelain().strip()
+    if dirty:
+        print(
+            "FATAL: working tree is dirty after the run — a restore did "
+            f"not land:\n{dirty}",
+            file=sys.stderr,
+        )
+        return 3
+
+    print(
+        f"prove-red v1 commit={_head_sha()} cases={len(cases)} "
+        f"red={red} stayed_green={stayed}"
+    )
+    if errors:
+        print(f"({errors} case(s) errored — not counted as red)", file=sys.stderr)
+    return 0 if stayed == 0 and errors == 0 else 1
+
+
+def _list_cases():
+    for case in CASES:
+        targets = ", ".join(case["specs"])
+        print(f"{case['name']}")
+        for path, _old, _new in case["patches"]:
+            print(f"    patch  {path}")
+        print(f"    caught-by  {targets}")
+    print(f"{len(CASES)} cases")
+    return 0
+
+
+def main(argv):
+    if argv and argv[0] == "--run":
+        return _run_specs(argv[1:])
+    if argv == ["--list"]:
+        return _list_cases()
+    only = None
+    if argv:
+        if len(argv) == 2 and argv[0] == "--only":
+            only = argv[1]
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
+    return prove(only=only)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

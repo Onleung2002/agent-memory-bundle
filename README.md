@@ -57,6 +57,18 @@ python3 tools/run_scenarios.py     # 18 conformance scenarios
 3. CSA 出 memory supplement / Vanta 出 MEM test pack → 轉做其 verifier 網絡或「刪除取證」深水 niche。
 4. 2028 年 <15 付費 logo 且 ACV <$40k → 商業模型不成立。
 
+## Proving the checks go red
+
+A green suite only means something if the same suite can go red when a pinned rule is broken. `tools/prove_red.py` makes that failure mode rerunnable by anyone:
+
+```bash
+python3 tools/prove_red.py
+```
+
+For each case it applies one exact source mutation to a clean working tree (consent-rule flip, merge tie-break reversal, tombstone journal write-order inversion, ed25519 malleability scalar check, kit badge-eligibility loosening, and more), runs the smallest test command expected to catch it, and asserts the command fails. A mutation the suite cannot see is printed `STAYED GREEN` and fails the run — the tool refuses to run on a dirty tree and restores every mutated file per case. The last line is a receipt bound to the stated commit: `prove-red v1 commit=<sha> cases=N red=N stayed_green=0`.
+
+What this shows: at the stated commit, this repo's own pinned checks go red on these specific mutations — self-reported, rerunnable by you against any checkout. What it does not show: a red-proof re-verifies nothing about the outside world or about any deployment; the actual protection surface is the suite itself plus the registry Evidence Pack, and this tool is not a substitute for either.
+
 ## 開發紀律
 
 - Test-first：未過測試唔算完成；**test-count guard**——任何 commit 令測試數目下跌而無對應 spec 修訂 = CI fail。
