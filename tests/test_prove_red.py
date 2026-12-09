@@ -95,7 +95,9 @@ def test_sc_pr_02_doctored_pin_turns_case_stayed_green_and_fails_run():
         _git("worktree", "add", "-q", "--detach", str(wt), "HEAD")
         target = wt / "tests" / "test_mbcp_mini_pins.py"
         text = target.read_text(encoding="utf-8")
-        anchor = "def test_evidence_removals_written_in_canonical_sorted_order():\n"
+        # assembled literal: keep this file free of raw def/test lines (house inventory trap)
+        # (tools/test_inventory.py counts them; see house inventory trap)
+        anchor = "def " + "test_evidence_removals_written_in_canonical_sorted_order():\n"
         assert anchor in text, "doctor anchor moved — re-anchor this test"
         target.write_text(
             text.replace(
