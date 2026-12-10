@@ -172,6 +172,14 @@
 - **[記錄] mini-fix 歸屬**：Kimi worker 完成五項 edits in-place 但 session 死喺 commit 前（log 0 bytes）；controller 核實（427/427 + 30/30）後代 commit 963f389，commit message 如實標注。
 - **friction log 歸檔**：`starter_kit/FRICTION_LOG.md` f01–f08（f01 SPEC enum 卡位 = 本節 M1；f02 manifest self-reference = 兩-commit 結構；f03 schema prose 禁詞留 schema 檔；f04 journal 形態 brief-sourced 已標出處；f05 truncated 收集次序 23/23 等價實證；f06 未知 op fail-closed；f07 stub 1/23 如實；f08 sandbox 斷鏈修復範圍）。
 
+## prove_red round（2026-12-09，worker=Kimi 8b66718 + controller mini-touch 9ebae8f，verifier=GLM，verdict PASS；Isaac 裁決三步收口 2026-12-09）
+
+- **交付**：`tools/prove_red.py`（一條命令公開證明 pinned checks 有牙——18 cases：9 standing + F2/F3 + K1 新 pins；exact-replace + anchor 唯一性 assert + finally per-case restore + dirty-tree 拒行 + STAYED GREEN 誠實路徑 exit 1 + receipt 尾行）+ `tests/test_prove_red.py` self-tests（clean 全跑 / doctored pin→STAYED GREEN / dirty 拒行）+ README 對外段（含「證明唔到咩」）。inventory 433u+30sc=463。
+- **controller micro-commit**：worker 留低一條 raw `def test_` literal 喺 doctored anchor string（inventory 多計一條 434→433）——85cf5ee test-only 修正，歸屬如實。
+- **verifier PASS 證據**：無 fabricated-RED 通道（18 case 全真 suite 命令、23 specs AST 全 zero-arg、baseline-green 乾淨 tree 全綠實跑）；4 條 hand-redo 0↔1 flip；restore 安全（中途 ERROR case 17 RED + tree clean、SIGINT 安全）；STAYED GREEN 獨立重現；README 措辭全過。
+- **mini-touch（9ebae8f，controller 代行照 micro-commit 先例）**：#1 README SIGKILL 殘留警告；#2 `--run` arity guard（`inspect.signature`，parameterized spec → harness error exit 2，封死 dormant fabricated-RED 通道）+ pin test_sc_pr_04 + fixture probe；#3/#4 docstring（pytest loader 分叉、baseline-green 依賴「specs 全喺 tests/ 被正 suite 收集」前提）。
+- **[記錄] Zhao 設計 provenance 未核實**：「照 Zhao fg-tida-paris-2026 prove_red.py 設計」係 Isaac 指令轉述——verifier Could NOT verify（無該 repo 存取權）；功能正確性不受影響，落對外文件引用 Zhao 設計先例前要 research profile 核實原文（同 Pebble/QUIC 同一紀律）。
+
 ## R3 RFC scope 輸入（2026-12-08，origin：docs/ext_assessment/self_assessment_zhao_crosswalk_20261208.md）
 
 MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIHM 同方法 4/7/4）揭出嘅 R3 RFC（tombstone/deletion-receipt profile）具體欄位候選——以下全部**只係候選記錄，等 RFC 開筆裁決，唔釘死語意、唔構成 SPEC 修訂**：
