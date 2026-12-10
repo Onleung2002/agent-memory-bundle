@@ -45,3 +45,5 @@ prove-red v1 commit=ec46a863ceecbd531bb4182e77bcf1352aa179db cases=18 red=18 sta
 ```
 
 （18 條 pinned-rule mutation 全部轉紅；跑法同誠實邊界見 README「Proving the checks go red」節。）
+
+L4 signing differentially verified against RFC 8032 test vectors + the `cryptography` reference library (differential test in `tests/test_ed25519_diff.py`, skipped when the library is absent; Ed25519ctx/Ed25519ph `dom2` variants out of pure-Ed25519 scope).
