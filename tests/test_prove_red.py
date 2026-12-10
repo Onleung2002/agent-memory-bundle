@@ -148,6 +148,29 @@ def test_sc_pr_02_doctored_pin_turns_case_stayed_green_and_fails_run():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_sc_pr_04_parameterized_spec_refused_as_harness_error():
+    """A parameterized spec must be refused (harness error, exit 2), never
+    counted RED — a TypeError-driven FAIL would be a fabricated-red channel."""
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "tools" / "prove_red.py"),
+            "--run",
+            "tests/fixtures/parameterized_probe.py::probe_needs_arg",
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode == 2, (
+        f"parameterized spec must be refused with exit 2, got {proc.returncode}\n"
+        + proc.stdout[-800:]
+        + proc.stderr[-800:]
+    )
+    assert "zero-argument" in proc.stdout
+
+
 def test_sc_pr_03_dirty_tree_is_refused_with_exit_2():
     tmp = Path(tempfile.mkdtemp(prefix="prove-red-dirty-"))
     wt = tmp / "wt"

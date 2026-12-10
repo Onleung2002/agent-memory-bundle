@@ -16,6 +16,19 @@ does not re-verify anything about the outside world or about any
 deployment; the protection surface itself is the suite plus the
 registry Evidence Pack.
 
+Environment/dependency notes:
+
+- ``--run`` always uses the stdlib loader (identical pattern to
+  ``tools/run_tests.py``'s non-pytest branch). On a machine with pytest
+  installed the normal suite runs via pytest while these per-case
+  commands still use the stdlib loader — none of the case-target test
+  files use pytest-specific features, by house convention.
+- The per-case honesty ("this command is green without the mutation")
+  is not re-checked here per run; it holds because every case spec
+  points into ``tests/test_*.py``, which the normal suite collects in
+  full — a constant-fail spec could not survive the normal suite being
+  green. Keep new case specs inside ``tests/``.
+
 Safety contract (refuses to run otherwise):
 
 - the working tree must be clean (``git status --porcelain`` empty)
@@ -415,6 +428,7 @@ def _run_specs(specs):
     sys.path.insert(0, str(REPO_ROOT))
     sys.path.insert(0, str(REPO_ROOT / "tests"))
     import importlib.util
+    import inspect
     import traceback
 
     modules = {}
@@ -443,6 +457,12 @@ def _run_specs(specs):
         fn = getattr(modules[file_part], name, None)
         if not callable(fn):
             print(f"harness error: {spec} names no callable test")
+            return 2
+        if len(inspect.signature(fn).parameters) != 0:
+            # a parameterized spec would TypeError -> FAIL -> a fabricated
+            # RED. The stdlib suite skips such tests, so it cannot hide
+            # there; refuse it here instead (harness error, never RED).
+            print(f"harness error: {spec} is not a zero-argument test")
             return 2
         try:
             fn()
