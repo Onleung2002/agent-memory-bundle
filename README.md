@@ -27,8 +27,8 @@
 ```bash
 git clone https://github.com/Onleung2002/agent-memory-bundle.git
 cd agent-memory-bundle
-python3 tools/run_tests.py         # 194 unit tests
-python3 tools/run_scenarios.py     # 18 conformance scenarios
+python3 tools/run_tests.py         # 434 unit tests
+python3 tools/run_scenarios.py     # 30 conformance scenarios
 ```
 
 - 讀 [SPEC.md](SPEC.md)——尤其 §1（語意裁決）、§3a（公開 API 契約：`load` / `import_bundle` / `canonical_bytes`）。

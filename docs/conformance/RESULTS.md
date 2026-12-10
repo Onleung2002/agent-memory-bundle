@@ -6,12 +6,12 @@
 
 | 項目 | 值 |
 |---|---|
-| Suite run 日期 | 2026-11-23 |
-| Code under test | `525aa507603cf84738e9ad6af3ea82bc355a677a`（之後嘅 commit 全部 docs/CI packaging，不影響 suite） |
+| Suite run 日期 | 2026-12-09 |
+| Code under test | `ec46a863ceecbd531bb4182e77bcf1352aa179db`（K1 starter kit round + prove_red round 之後） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
-| Unit tests | **406 passed / 0 failed**（33 個 test 檔） |
+| Unit tests | **434 passed / 0 failed**（37 個 test 檔） |
 | Conformance scenarios | **30 passed / 0 failed**（30 個 YAML scenario 檔） |
-| 合計 | **436 deterministic cases，全部 passing** |
+| 合計 | **464 deterministic cases，全部 passing** |
 | Runner exit 語意 | 任何 non-pass（fail 或 import error）令 runner exit 1 |
 
 ## 重跑方法
@@ -19,8 +19,9 @@
 純 Python 3.11+ stdlib，零第三方依賴：
 
 ```bash
-python3 tools/run_tests.py         # 406 unit tests
+python3 tools/run_tests.py         # 434 unit tests
 python3 tools/run_scenarios.py     # 30 conformance scenarios
+python3 tools/prove_red.py         # 18 mutation cases, each must turn red
 ```
 
 任何一個 runner exit 唔係 0 即代表有 non-pass。呢個 suite 對任何聲稱 conforming 嘅 implementation 可重跑——suite 本身係產品，唔係主 codebase 嘅內部測試。
@@ -34,3 +35,13 @@ python3 tools/run_scenarios.py     # 30 conformance scenarios
 | 日期 | Commit | Unit | Scenarios | 結果 |
 |---|---|---|---|---|
 | 2026-11-23 | `525aa50` | 406 / 0 | 30 / 0 | 436 passing |
+| 2026-12-08 | `f95d84e`（K1 starter kit round 1：runner core/harness 分層 + starter_kit/） | 427 / 0 | 30 / 0 | 457 passing |
+| 2026-12-09 | `{SHA}`（prove_red round：公開 mutation-red proof script） | 434 / 0 | 30 / 0 | 464 passing |
+
+Mutation-red 證明（同日，self-reported at stated commit）：
+
+```
+prove-red v1 commit=ec46a863ceecbd531bb4182e77bcf1352aa179db cases=18 red=18 stayed_green=0
+```
+
+（18 條 pinned-rule mutation 全部轉紅；跑法同誠實邊界見 README「Proving the checks go red」節。）
