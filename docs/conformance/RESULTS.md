@@ -9,9 +9,9 @@
 | Suite run 日期 | 2026-12-09 |
 | Code under test | `ec46a863ceecbd531bb4182e77bcf1352aa179db`（K1 starter kit round + prove_red round 之後） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
-| Unit tests | **434 passed / 0 failed**（37 個 test 檔） |
+| Unit tests | **443 passed / 0 failed**（40 個 test 檔） |
 | Conformance scenarios | **30 passed / 0 failed**（30 個 YAML scenario 檔） |
-| 合計 | **464 deterministic cases，全部 passing** |
+| 合計 | **473 deterministic cases，全部 passing** |
 | Runner exit 語意 | 任何 non-pass（fail 或 import error）令 runner exit 1 |
 
 ## 重跑方法
@@ -19,7 +19,7 @@
 純 Python 3.11+ stdlib，零第三方依賴：
 
 ```bash
-python3 tools/run_tests.py         # 434 unit tests
+python3 tools/run_tests.py         # 443 unit tests
 python3 tools/run_scenarios.py     # 30 conformance scenarios
 python3 tools/prove_red.py         # 18 mutation cases, each must turn red
 ```
