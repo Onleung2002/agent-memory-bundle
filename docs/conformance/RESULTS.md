@@ -47,3 +47,32 @@ prove-red v1 commit=ec46a863ceecbd531bb4182e77bcf1352aa179db cases=18 red=18 sta
 （18 條 pinned-rule mutation 全部轉紅；跑法同誠實邊界見 README「Proving the checks go red」節。）
 
 L4 signing differentially verified against RFC 8032 test vectors + the `cryptography` reference library (differential test in `tests/test_ed25519_diff.py`, skipped when the library is absent; Ed25519ctx/Ed25519ph `dom2` variants out of pure-Ed25519 scope).
+
+## Reporting alignment with ACB v0.1 (reduced shape)
+
+MBCP 同 ACB 係**兩個唔同 Community Group** 嘅項目：ACB 係 W3C Agent Conformance and Benchmarking Community Group 嘅 deliverable，MBCP 係獨立項目。本節只係 **informal alignment（非正式讀者對齊）**——目的係令 ACB v0.1 reduced shape 嘅讀者直接讀得懂 MBCP run 報告，**唔構成任何一方對另一方嘅採用、背書或承認**（既非 MBCP 採用 ACB，亦非 ACB 採用、背書或承認 MBCP）。按 ACB v0.1 文本自己嘅 status 聲明 [1]，佢係 W3C Community Group 嘅 draft deliverable，**唔係 W3C Standard，亦唔喺 W3C Standards Track 上**。ACB 陣營入面第一個公開嘅 v0.1 report 先例係 Yasha Khandelwal 嘅 agmi scorecard（Oct/0151）[2]；呢度只引作格式先例，MBCP 同 agmi 無任何關係（術語消歧：agmi suite ≠ W3C AI Agent Memory Interoperability CG）。
+
+### 欄位對照（只 map 兩邊真實存在嘅欄位）
+
+| MBCP RESULTS.md 欄位 | ACB v0.1 reduced 對應 | 備註 |
+|---|---|---|
+| `Code under test`（commit SHA） | run-level input pin | 兩邊都 pin 被測 artifact：本頁 pin 完整 commit SHA（`ec46a863ceecbd531bb4182e77bcf1352aa179db`），並同時記錄所對 SPEC 版本。 |
+| Suite/case id（unit test `test_*` 名／scenario `id`） | check id | per-check 對應。RESULTS.md 本頁只刊 aggregate 計數，無逐 check 清單；逐 check id 喺 `tests/test_*.py` 同 `tests/scenarios/*.yaml`（例如 `DEL-01`）同 runner 輸出。 |
+| Verdict（pass / fail） | per-check `state`（兩個 verdict states：`pass` / `fail`，見 [1] §1.1） | MBCP 只 emit `pass` / `fail`；詳見下方 Verdict states 聲明。 |
+| `Unit tests`／`Conformance scenarios` 計數＋`合計` | run roll-up count（見 [1] §5.1–5.2） | 本頁現值：443 passed / 0 failed（40 個 test 檔）、30 passed / 0 failed（30 個 YAML scenario 檔）、合計 473 deterministic cases（全部 passing）。MBCP 按 runner 分類計數；ACB roll-up 按 `state` 聚合，並要求完整 denominator。 |
+| `Suite run 日期`（2026-12-09）／Python 版本（3.11+ stdlib，見「重跑方法」） | run-level environment | 只 map 本頁真實記載嘅日期同 Python 要求。**MBCP 現行無獨立 OS 欄、無獨立 duration 欄**，留白唔硬 map。 |
+| `SPEC 版本`；`Runner exit 語意` | —（無直接 reduced-shape 對應） | SPEC 版本同 runner exit code 係 MBCP 頁面自身欄位；ACB 嘅 checker identity／configuration binding 屬 evidence object 或 §5.5 proposed fixture 範疇，本節唔硬 map。 |
+
+### Verdict states 聲明
+
+- **MBCP emits two verdict states only（`pass` / `fail`）**：scenario runner 同 unit runner 嘅 per-check 結果只有通過或不通過；任何 non-pass（包括 import error）令 runner exit 1。
+- **現時唔產生 ACB 嘅 non-verdict states**：ACB v0.1 嘅 per-check `state` 詞彙除咗 `pass` / `fail`，仲有三個 non-verdict states——`not-exercised` / `inconclusive` / `void`（Sep/0087 §1.1 [1]），並配 `cause`、`other-verdict`、`discrimination` 欄位（§1–§1.3）。本 suite **現時唔產生**呢三個 state，MBCP 報告入面亦無對應欄位。本節唔將五態詞彙引入 MBCP verdict 語意；至於會唔會引入第三個 result state（例如 `unobservable`），屬已開放嘅 A-45 議題（`docs/SPEC_AMBIGUITIES_V0P1.md`，狀態 OPEN，留待 R3 RFC），本節唔作裁決。
+- **對 ACB §5.4（聚合檢查嘅負 verdict 能力）嘅現行答案**：ACB v0.1 §5.4 [1] 要求 roll-up 交代所聚合嘅 checks 有冇能力產生 `fail`——run 內有 `fail`、同 checker revision 及相關 configuration 下以 must-fail control 取得 `fail`、同 checks 嘅先前 `fail` run 參照，三者皆無則須明寫「nothing」。MBCP 對呢個問題嘅現行答案係兩項自家機制：
+  1. **expected-failures baseline**（`starter_kit/PROTOCOL.md` §6，SPEC §3 R1）：外部 implementation 提交 pinned `EXPECTED_FAILURES.json`，runner 雙向核對（未申報而 fail = 紅；申報咗但實際 pass = 亦紅）；badge-eligible 級別要求零申報 fail。
+  2. **prove_red public mutation-red proof**（`tools/prove_red.py`；跑法同誠實邊界見 README「Proving the checks go red」節）：喺 stated commit 對 pinned rule 做精確 source mutation，驗證同一套檢查轉紅；上方「歷次公開結果」已刊出 `ec46a863...` 嘅 18 cases 全紅紀錄（self-reported）。
+  呢兩項係 MBCP 對 §5.4 問題嘅現行 self-reported 答案，**唔聲稱同 ACB §5.4 嘅 control／evidence-object 機制（包括 §5.5 proposed control fixture record）equivalent**，亦無將 mutation evidence 封裝成 ACB evidence object。
+
+### Citations
+
+- **[1]** ACB v0.1 canonical text（Status、§1 per-check record／states、§5.1–5.2 roll-up、§5.4 discriminating power）：W3C `public-agent-conformance` archive Sep/0087，<https://lists.w3.org/Archives/Public/public-agent-conformance/2026Sep/0087.html>；pin digest：sha256 `3736f55604d66a5b34445b25226a3b58b4bfef5bb1caa1064b802c656ccf0cac`（archive HTML page as fetched 2026-12-11，65,159 bytes；hypermail page 含 generated chrome，digest pin 住成頁 fetched bytes）。
+- **[2]** First-adopter 先例參照（僅作 ACB v0.1 report 格式先例，唔代表 MBCP 同 agmi 有任何關係）：Yasha Khandelwal 嘅 agmi scorecard as v0.1 report，W3C `public-agent-conformance` archive Oct/0151，<https://lists.w3.org/Archives/Public/public-agent-conformance/2026Oct/0151.html>；pin digest：sha256 `f8ed75dbaa5cd79e576b5aebb8e3b64d35ee3a1bae13c498c2183293b7260d5b`（11,138 bytes，fetched 2026-12-11；同樣 pin 成頁 hypermail HTML）。
