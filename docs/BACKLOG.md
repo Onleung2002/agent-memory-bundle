@@ -192,6 +192,11 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **背景**：R1/R4/R8/R11–R13 係 MBCP 同 SAIHM 兩個格式共同缺位（行業格式層共同缺位，唔係 MBCP 對 SAIHM 嘅 defect 差異）——正係 R3 RFC 應該企嘅位；R14（portability）由 NS 翻 S 係 MBCP 同 SAIHM 嘅關鍵分別（bundle 格式 + propagation pack 就係 export container）。
 - **紀律**：三個候選幾多入 R3 RFC scope、措辭點寫，全部等 RFC 開筆時裁決；本節唔改任何 SPEC 條文。
 
+## Docs-number guard advisories（2026-12-11 verify）
+
+- F1（LOW）：guard 係 occurrence-checker 而非數字防火牆——未知格式嘅新增計數陳述會漏；badge `min_hits=1` 無上限（三處縮到一處正確都綠）。如收緊：badge `min_hits=3`（aria-label/title/text 各一）。等下輪 touch。
+- F2（LOW）：guard 覆蓋面鎖死三檔（badge/README/RESULTS）——新面向檔案加計數唔會被捉。今日零實害；檔案清單擴充或 docstring 註明範圍，等下輪 touch。
+
 ## 工序教訓（worker 品質 pattern）
 - Kimi 兩次都喺 YAML plain scalar 撞 `: `（step 名含 colon）→ CI 加 actionlint step 可即時捉（屬 SC-CI 類，下輪加）。
 - Worker 自寫測試全部 white-box 假綠（18/18 過但核心 invariant 冇 enforce）→ 證明「寫+審唔同族」係必要唔係奢侈；mutation testing 應成為 verifier 標準手段（round 2 已用，效果好）。
