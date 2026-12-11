@@ -36,7 +36,7 @@ python3 tools/prove_red.py         # 18 mutation cases, each must turn red
 |---|---|---|---|---|
 | 2026-11-23 | `525aa50` | 406 / 0 | 30 / 0 | 436 passing |
 | 2026-12-08 | `f95d84e`（K1 starter kit round 1：runner core/harness 分層 + starter_kit/） | 427 / 0 | 30 / 0 | 457 passing |
-| 2026-12-09 | `{SHA}`（prove_red round：公開 mutation-red proof script） | 434 / 0 | 30 / 0 | 464 passing |
+| 2026-12-09 | `ec46a86`（prove_red round：公開 mutation-red proof script） | 434 / 0 | 30 / 0 | 464 passing |
 
 Mutation-red 證明（同日，self-reported at stated commit）：
 
