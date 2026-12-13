@@ -18,6 +18,7 @@ zero implementation-package imports. Every fixture carries a K1-style
 
 import copy
 import importlib.util
+import inspect
 import json
 import subprocess
 import sys
@@ -124,6 +125,95 @@ def test_neg_tombstone_absent_and_duplicate_target_control():
     assert len(merged["tombstones"]) == 1
     assert merged["tombstones"][0]["reason"] == "second"
     assert merged["tombstones"][0]["derived_artifacts"] == ["chunk:0", "emb:0"]
+
+
+def _doctored_merged_set_import(rs):
+    """Build a doctored import_bundle reverted to both pre-fix F2 deviations:
+    rejection keyed on the merged (store+incoming) tombstone set, plus the
+    ``lifecycle != "deleted"`` exemption. Fails loudly if the source target
+    drifts so a no-op mutation can never masquerade as a live check.
+    """
+    source = inspect.getsource(rs.import_bundle)
+    pinned_check = (
+        '    store_tombstoned_ids = {_id_key(t["target_id"]) for t in store_tombstones}\n'
+        '    for record in bundle["records"]:\n'
+        '        if _id_key(record["id"]) in store_tombstoned_ids:\n'
+    )
+    doctored_check = (
+        '    tombstones = _dedupe_tombstones(list(store_tombstones) + bundle["tombstones"])\n'
+        '    store_tombstoned_ids = {_id_key(t["target_id"]) for t in tombstones}\n'
+        '    for record in bundle["records"]:\n'
+        '        if _id_key(record["id"]) in store_tombstoned_ids and record["lifecycle"] != "deleted":\n'
+    )
+    assert source.count(pinned_check) == 1, "mutation target drifted in import_bundle"
+    namespace = dict(rs.__dict__)
+    exec(source.replace(pinned_check, doctored_check), namespace)
+    doctored = namespace["import_bundle"]
+    assert doctored.__code__.co_code != rs.import_bundle.__code__.co_code
+    return doctored
+
+
+def test_neg_tombstone_store_journal_rejects_any_incoming_lifecycle():
+    # A-37 / DEL-09: once the STORE journal has tombstoned an id, ANY
+    # incoming copy of that id is refused — including lifecycle="deleted"
+    # (the pre-fix exemption) and case-variant ids, regardless of digest.
+    rs = _load_refstore()
+    store = {
+        "records": [],
+        "tombstones": [rs.make_tombstone("rec-a37", "2026-12-13T01:00:00Z", "erasure")],
+    }
+    for lifecycle in ("active", "archived", "deleted"):
+        record = rs.make_record("REC-A37", f"fresh {lifecycle} copy", lifecycle=lifecycle)
+        bundle = rs.make_manifest(f"a37-{lifecycle}", records=[record])
+        snapshot = copy.deepcopy(store)
+        err = _expect_error(
+            lambda: rs.import_bundle(store, bundle), "TombstonedIdRejectedError"
+        )
+        assert "REC-A37" in str(err)
+        assert store == snapshot, "import_bundle mutated the store on rejection"
+
+
+def test_neg_tombstone_incoming_only_tombstone_filters_without_rejection():
+    # Journal-only direction of A-37: a bundle carrying BOTH a tombstone and
+    # a record for the same id (absent from the store journal) is accepted
+    # and the record is silently filtered tombstone-first (A-19), NOT
+    # rejected. The doctored merged-set variant diverges on BOTH F2 points.
+    rs = _load_refstore()
+    doctored_import = _doctored_merged_set_import(rs)
+    store = {
+        "records": [rs.make_record("rec-stale", "stale store copy")],
+        "tombstones": [],
+    }
+    bundle = rs.make_manifest(
+        "self-tombstoned-bundle",
+        records=[
+            rs.make_record("rec-self", "filtered by its own bundle tombstone"),
+            rs.make_record("rec-kept", "live survivor"),
+        ],
+        tombstones=[rs.make_tombstone("rec-self", "2026-12-13T01:00:00Z", "same-bundle erasure")],
+    )
+    merged = rs.import_bundle(store, bundle)
+    assert [r["id"] for r in merged["records"]] == ["rec-stale", "rec-kept"]
+    assert [t["target_id"] for t in merged["tombstones"]] == ["rec-self"]
+
+    # Divergence 1: merged-set doctored variant wrongly rejects the
+    # incoming-only tombstone+record pair that pinned behavior filters.
+    _expect_error(lambda: doctored_import(store, bundle), "TombstonedIdRejectedError")
+
+    # Divergence 2: store-journal tombstone + incoming lifecycle="deleted"
+    # copy is refused by pinned A-37 but silently filtered (old behavior)
+    # by the doctored lifecycle-exemption variant.
+    deleted_store = {
+        "records": [],
+        "tombstones": [rs.make_tombstone("rec-del", "2026-12-13T01:00:00Z", "erasure")],
+    }
+    deleted_bundle = rs.make_manifest(
+        "deleted-copy-bundle",
+        records=[rs.make_record("rec-del", "deleted copy", lifecycle="deleted")],
+    )
+    _expect_error(lambda: rs.import_bundle(deleted_store, deleted_bundle), "TombstonedIdRejectedError")
+    waved = doctored_import(deleted_store, deleted_bundle)
+    assert waved["records"] == []
 
 
 def test_neg_baseline_unknown_id_fail_closed():

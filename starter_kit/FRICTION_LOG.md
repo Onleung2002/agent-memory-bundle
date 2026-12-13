@@ -1,4 +1,4 @@
-# Starter Kit Friction Log (K1 round, 2026-12-08)
+# Starter Kit Friction Log (K1 round 2026-12-08; K2 round 2026-12-13)
 
 Format follows docs/ext_sim_report_20261207.md §5: numbered entries,
 category in parentheses, what was unclear and what was done instead.
@@ -99,3 +99,11 @@ from SPEC.md + scenarios + schemas/*.json + the K1 brief only.
   or grant-validity field, inventing one was refused; logged as A-46
   (OPEN, pending R3 RFC) and substituted with the schema-pinned A-31
   secret/exportable invariant fixture.
+- **f14（receipt `id` format arbitrary pick，K2 round 2026-12-13）**:
+  `schemas/deletion-receipt.v0.json` requires `receipt.id` (non-empty
+  string) but no blind source (SPEC, PROTOCOL.md, or the schema) pins
+  its format. `reference_store.py` picked `"rcpt-" + sha[:16]`
+  (SHA-256 over a demo seed) arbitrarily as a local placeholder, marked
+  `# TODO: id format unpinned.` in the code. This choice is demo-local
+  and does NOT constitute a cross-implementation norm; pinning the
+  receipt-id format is deferred to R3 alongside A-47.

@@ -368,8 +368,10 @@ def import_bundle(store, bundle) -> dict:
     """Return a NEW ``{"records", "tombstones"}`` store dict; never mutates.
 
     Tombstone-first (SPEC 1.2, A-19): merged store+incoming tombstones
-    remove targeted store records; incoming copies of a tombstoned id are
-    rejected id-level with TombstonedIdRejectedError (A-37, DEL-09).
+    remove targeted store records and silently filter targeted incoming
+    copies. The write-boundary rejection (A-37, DEL-09) checks the STORE
+    journal only and refuses ANY incoming copy of a store-tombstoned id
+    with TombstonedIdRejectedError, regardless of digest or lifecycle.
     """
     if not isinstance(store, dict):
         raise LoadValidationError("store must be a dict")
@@ -383,18 +385,20 @@ def import_bundle(store, bundle) -> dict:
     for item in store_tombstones:
         _validate_tombstone(item)
 
-    tombstones = _dedupe_tombstones(list(store_tombstones) + bundle["tombstones"])
-    tombstoned_ids = {_id_key(t["target_id"]) for t in tombstones}
+    store_tombstoned_ids = {_id_key(t["target_id"]) for t in store_tombstones}
     for record in bundle["records"]:
-        if _id_key(record["id"]) in tombstoned_ids and record["lifecycle"] != "deleted":
+        if _id_key(record["id"]) in store_tombstoned_ids:
             raise TombstonedIdRejectedError(f"refusing incoming copy of tombstoned id {record['id']!r}")
 
+    tombstones = _dedupe_tombstones(list(store_tombstones) + bundle["tombstones"])
+    tombstoned_ids = {_id_key(t["target_id"]) for t in tombstones}
     records = [copy.deepcopy(r) for r in store_records if _id_key(r["id"]) not in tombstoned_ids]
     seen = {_id_key(r["id"]) for r in records}
     for record in bundle["records"]:
-        if _id_key(record["id"]) not in seen:
+        key = _id_key(record["id"])
+        if key not in tombstoned_ids and key not in seen:
             records.append(copy.deepcopy(record))
-            seen.add(_id_key(record["id"]))
+            seen.add(key)
     return {"records": records, "tombstones": tombstones}
 
 
