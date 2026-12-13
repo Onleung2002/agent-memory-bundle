@@ -48,6 +48,8 @@ prove-red v1 commit=ec46a863ceecbd531bb4182e77bcf1352aa179db cases=18 red=18 sta
 
 L4 signing differentially verified against RFC 8032 test vectors + the `cryptography` reference library (differential test in `tests/test_ed25519_diff.py`, skipped when the library is absent; Ed25519ctx/Ed25519ph `dom2` variants out of pure-Ed25519 scope).
 
+MBCP’s L1–L4 refer to deletion tiers (in-bundle deletion, cross-bundle tombstone propagation, erasure proof, erasure receipt) as defined in SPEC.md §1.2; they are unrelated to any external conformance ladder using similar labels (e.g. agmi’s L0–L4).
+
 ## Reporting alignment with ACB v0.1 (reduced shape)
 
 MBCP 同 ACB 係**兩個唔同 Community Group** 嘅項目：ACB 係 W3C Agent Conformance and Benchmarking Community Group 嘅 deliverable，MBCP 係獨立項目。本節只係 **informal alignment（非正式讀者對齊）**——目的係令 ACB v0.1 reduced shape 嘅讀者直接讀得懂 MBCP run 報告，**唔構成任何一方對另一方嘅採用、背書或承認**（既非 MBCP 採用 ACB，亦非 ACB 採用、背書或承認 MBCP）。按 ACB v0.1 文本自己嘅 status 聲明 [1]，佢係 W3C Community Group 嘅 draft deliverable，**唔係 W3C Standard，亦唔喺 W3C Standards Track 上**。ACB 陣營入面第一個公開嘅 v0.1 report 先例係 Yasha Khandelwal 嘅 agmi scorecard（Oct/0151）[2]；呢度只引作格式先例，MBCP 同 agmi 無任何關係（術語消歧：agmi suite ≠ W3C AI Agent Memory Interoperability CG）。
