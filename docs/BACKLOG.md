@@ -192,6 +192,12 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **背景**：R1/R4/R8/R11–R13 係 MBCP 同 SAIHM 兩個格式共同缺位（行業格式層共同缺位，唔係 MBCP 對 SAIHM 嘅 defect 差異）——正係 R3 RFC 應該企嘅位；R14（portability）由 NS 翻 S 係 MBCP 同 SAIHM 嘅關鍵分別（bundle 格式 + propagation pack 就係 export container）。
 - **紀律**：三個候選幾多入 R3 RFC scope、措辭點寫，全部等 RFC 開筆時裁決；本節唔改任何 SPEC 條文。
 
+## K2 M-1 — kit-demo canonicalization pin gap（R3 optional，2026-12-13）
+
+- Verifier B mutation probe：改 `starter_kit/reference_store.py` `canonical_bytes` separators（compact→spaced），全套 452u 時點**零偵測**——negative fixtures 嘅 digest preimage 全係 scalar string（separator 無效），object-level digest（bundle-order/tombstone tiebreak/receipt envelope）喺 mutation 下自洽。
+- K1 `test_canonical_verbatim.py` pin 嘅係 mbcp package，唔係 kit demo。
+- 裁決（Isaac 2026-12-13）：記 R3 optional 收窄項，唔加 prove_red case——fixture preimage 全 scalar 係結構性，開 case 而家冇 observable 對象；R3 改 schema 時先有得釘。收窄方向候選：record-level digest preimage fixture 或 explicit known-vector assertion。
+
 ## Docs-number guard advisories（2026-12-11 verify）
 
 - F1（LOW）：guard 係 occurrence-checker 而非數字防火牆——未知格式嘅新增計數陳述會漏；badge `min_hits=1` 無上限（三處縮到一處正確都綠）。如收緊：badge `min_hits=3`（aria-label/title/text 各一）。等下輪 touch。
