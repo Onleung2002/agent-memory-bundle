@@ -48,7 +48,7 @@ prove-red v1 commit=ec46a863ceecbd531bb4182e77bcf1352aa179db cases=18 red=18 sta
 
 L4 signing differentially verified against RFC 8032 test vectors + the `cryptography` reference library (differential test in `tests/test_ed25519_diff.py`, skipped when the library is absent; Ed25519ctx/Ed25519ph `dom2` variants out of pure-Ed25519 scope).
 
-MBCP’s L1-L4 refer to bundle integrity tiers (checkpoint receipt levels) as defined in PROTOCOL.md; they are unrelated to any external conformance ladder using similar labels (e.g. agmi’s L0-L4).
+MBCP’s L1–L4 refer to deletion tiers (in-bundle deletion, cross-bundle tombstone propagation, erasure proof, erasure receipt) as defined in SPEC.md §1.2; they are unrelated to any external conformance ladder using similar labels (e.g. agmi’s L0–L4).
 
 ## Reporting alignment with ACB v0.1 (reduced shape)
 
