@@ -44,6 +44,8 @@ python3 tools/run_scenarios.py     # 30 conformance scenarios
 - Milestone 詳情：[docs/MILESTONE_M2.md](docs/MILESTONE_M2.md)、[docs/MILESTONE_M3.md](docs/MILESTONE_M3.md)
 - ✅ RFC-A：external anchor tool（`anchor/`）——deletion receipt digest 嘅第三方 RFC3161 timestamp 錨定（std-lib 提交 + openssl 驗證），設計 doc [docs/RFC_anchor_tool.md](docs/RFC_anchor_tool.md)、用法見 [anchor/README.md](anchor/README.md)
 
+MBCP’s L1-L4 refer to bundle integrity tiers (checkpoint receipt levels) as defined in PROTOCOL.md; they are unrelated to any external conformance ladder using similar labels (e.g. agmi’s L0-L4).
+
 ## 誠實嘅限制（讀完先用）
 
 - 本 project 嘅 artifact（receipt、pack、ack）目前提供 **digest-chain integrity only**——無簽名前，tamper-evidence 建基於 root writer 自己唔偽造，**唔係防偽保證**（L4 ed25519 進行中，見 [SECURITY.md](SECURITY.md)）。
