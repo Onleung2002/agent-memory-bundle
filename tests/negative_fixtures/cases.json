@@ -1,0 +1,570 @@
+{
+  "corpus": "mbcp-negative-fixtures",
+  "version": "0.1",
+  "description": "K2 must-fail contract fixtures. Each case carries level (core = SPEC 3a surface / kit runner; harness = L1-L4 reference surface beyond the stdlib demo) and expected_rejection_reason.",
+  "baseline_distinction": "A negative fixture's expected rejection is the CONTRACT expectation: the test is GREEN only when the invalid input is refused. It is a different layer from EXPECTED_FAILURES.json (PROTOCOL.md section 6), which declares an implementation's known-failing scenarios in the bidirectional baseline check; negative fixtures must never be added to a baseline to turn a red run green.",
+  "cases": [
+    {
+      "id": "NEG-DIGEST-01",
+      "level": "core",
+      "category": "tampered_digest",
+      "target": "load",
+      "expected_rejection_reason": "1-byte body edit invalidates integrity.digest: load() must exclude the tampered copy from records and report its id in LoadResult.dropped_ids (SPEC 1.6, 3a).",
+      "expect": {
+        "record_ids": [
+          "rec-good"
+        ],
+        "dropped_ids": [
+          "rec-bad"
+        ]
+      },
+      "input": {
+        "bundles": [
+          {
+            "bundle": {
+              "id": "neg-digest-01"
+            },
+            "mbcp_version": "0.1",
+            "records": [
+              {
+                "id": "rec-good",
+                "kind": "fact",
+                "body": "authentic synthetic body",
+                "scope": {
+                  "owner": "demo-user"
+                },
+                "time": {
+                  "created": "2026-12-13T00:00:00Z"
+                },
+                "lifecycle": "active",
+                "provenance": {
+                  "source": "starter-kit-demo"
+                },
+                "consent": {
+                  "exportable": true
+                },
+                "integrity": {
+                  "algo": "sha256",
+                  "digest": "defd7fa75bd003cd9e05f181ceaad606a465dfa9bfab0d2c168748418c509c07"
+                },
+                "mbcp": {
+                  "load_policy": {
+                    "priority": "standard",
+                    "max_chars": 4096,
+                    "on_budget_exceed": "skip",
+                    "merge": "append_first_wins"
+                  }
+                }
+              },
+              {
+                "id": "rec-bad",
+                "kind": "fact",
+                "body": "authentic synthetic body!",
+                "scope": {
+                  "owner": "demo-user"
+                },
+                "time": {
+                  "created": "2026-12-13T00:00:00Z"
+                },
+                "lifecycle": "active",
+                "provenance": {
+                  "source": "starter-kit-demo"
+                },
+                "consent": {
+                  "exportable": true
+                },
+                "integrity": {
+                  "algo": "sha256",
+                  "digest": "defd7fa75bd003cd9e05f181ceaad606a465dfa9bfab0d2c168748418c509c07"
+                },
+                "mbcp": {
+                  "load_policy": {
+                    "priority": "standard",
+                    "max_chars": 4096,
+                    "on_budget_exceed": "skip",
+                    "merge": "append_first_wins"
+                  }
+                }
+              }
+            ],
+            "tombstones": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "NEG-DIGEST-02",
+      "level": "core",
+      "category": "tampered_digest",
+      "target": "load",
+      "expected_rejection_reason": "1-hex-char edit to integrity.digest breaks body verification: copy dropped and id reported in dropped_ids.",
+      "expect": {
+        "record_ids": [
+          "rec-good"
+        ],
+        "dropped_ids": [
+          "rec-bad-digest"
+        ]
+      },
+      "input": {
+        "bundles": [
+          {
+            "bundle": {
+              "id": "neg-digest-02"
+            },
+            "mbcp_version": "0.1",
+            "records": [
+              {
+                "id": "rec-good",
+                "kind": "fact",
+                "body": "authentic synthetic body",
+                "scope": {
+                  "owner": "demo-user"
+                },
+                "time": {
+                  "created": "2026-12-13T00:00:00Z"
+                },
+                "lifecycle": "active",
+                "provenance": {
+                  "source": "starter-kit-demo"
+                },
+                "consent": {
+                  "exportable": true
+                },
+                "integrity": {
+                  "algo": "sha256",
+                  "digest": "defd7fa75bd003cd9e05f181ceaad606a465dfa9bfab0d2c168748418c509c07"
+                },
+                "mbcp": {
+                  "load_policy": {
+                    "priority": "standard",
+                    "max_chars": 4096,
+                    "on_budget_exceed": "skip",
+                    "merge": "append_first_wins"
+                  }
+                }
+              },
+              {
+                "id": "rec-bad-digest",
+                "kind": "fact",
+                "body": "authentic synthetic body",
+                "scope": {
+                  "owner": "demo-user"
+                },
+                "time": {
+                  "created": "2026-12-13T00:00:00Z"
+                },
+                "lifecycle": "active",
+                "provenance": {
+                  "source": "starter-kit-demo"
+                },
+                "consent": {
+                  "exportable": true
+                },
+                "integrity": {
+                  "algo": "sha256",
+                  "digest": "0efd7fa75bd003cd9e05f181ceaad606a465dfa9bfab0d2c168748418c509c07"
+                },
+                "mbcp": {
+                  "load_policy": {
+                    "priority": "standard",
+                    "max_chars": 4096,
+                    "on_budget_exceed": "skip",
+                    "merge": "append_first_wins"
+                  }
+                }
+              }
+            ],
+            "tombstones": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "NEG-DIGEST-03",
+      "level": "core",
+      "category": "tampered_digest",
+      "target": "verify_receipt_digest",
+      "expected_rejection_reason": "1-byte edit to receipt.reason breaks envelope integrity.digest linkage: verify_receipt_digest must return False (digest-chain integrity only; L4 signature out of scope).",
+      "expect": {
+        "verified": false
+      },
+      "input": {
+        "tamper": "receipt.reason"
+      }
+    },
+    {
+      "id": "NEG-TOMB-01",
+      "level": "core",
+      "category": "tombstone_write_boundary",
+      "target": "import_bundle",
+      "expected_rejection_reason": "write boundary is id-level (A-37 / DEL-09): an incoming active copy of a store-tombstoned id is rejected with TombstonedIdRejectedError even with a fresh digest and case-variant id.",
+      "expect": {
+        "error": "TombstonedIdRejectedError",
+        "names_id": "REC-X"
+      },
+      "input": {
+        "store": {
+          "records": [
+            {
+              "id": "rec-x",
+              "kind": "fact",
+              "body": "live store copy",
+              "scope": {
+                "owner": "demo-user"
+              },
+              "time": {
+                "created": "2026-12-13T00:00:00Z"
+              },
+              "lifecycle": "active",
+              "provenance": {
+                "source": "starter-kit-demo"
+              },
+              "consent": {
+                "exportable": true
+              },
+              "integrity": {
+                "algo": "sha256",
+                "digest": "3858d6edfb317a865c45fd823a585c0690718f8695a27caaacfa167c27e22e79"
+              },
+              "mbcp": {
+                "load_policy": {
+                  "priority": "standard",
+                  "max_chars": 4096,
+                  "on_budget_exceed": "skip",
+                  "merge": "append_first_wins"
+                }
+              }
+            },
+            {
+              "id": "rec-survivor",
+              "kind": "fact",
+              "body": "untouched survivor",
+              "scope": {
+                "owner": "demo-user"
+              },
+              "time": {
+                "created": "2026-12-13T00:00:00Z"
+              },
+              "lifecycle": "active",
+              "provenance": {
+                "source": "starter-kit-demo"
+              },
+              "consent": {
+                "exportable": true
+              },
+              "integrity": {
+                "algo": "sha256",
+                "digest": "9795368dfc7d27118c7f256b6138908d92b263e8e7a878c5f9a509d9b9e49d2f"
+              },
+              "mbcp": {
+                "load_policy": {
+                  "priority": "standard",
+                  "max_chars": 4096,
+                  "on_budget_exceed": "skip",
+                  "merge": "append_first_wins"
+                }
+              }
+            }
+          ],
+          "tombstones": [
+            {
+              "target_id": "rec-x",
+              "deleted_at": "2026-12-13T01:00:00Z",
+              "reason": "erasure requested",
+              "derived_artifacts": [
+                "emb:rec-x"
+              ]
+            }
+          ]
+        },
+        "bundle": {
+          "bundle": {
+            "id": "neg-tomb-01"
+          },
+          "mbcp_version": "0.1",
+          "records": [
+            {
+              "id": "REC-X",
+              "kind": "fact",
+              "body": "stale resurrected copy with fresh digest",
+              "scope": {
+                "owner": "demo-user"
+              },
+              "time": {
+                "created": "2026-12-13T00:00:00Z"
+              },
+              "lifecycle": "active",
+              "provenance": {
+                "source": "starter-kit-demo"
+              },
+              "consent": {
+                "exportable": true
+              },
+              "integrity": {
+                "algo": "sha256",
+                "digest": "aaa81483b62c36cbe40dbfa6ae2e5a96ff2043d9498df6875fa037121bd8ca32"
+              },
+              "mbcp": {
+                "load_policy": {
+                  "priority": "standard",
+                  "max_chars": 4096,
+                  "on_budget_exceed": "skip",
+                  "merge": "append_first_wins"
+                }
+              }
+            }
+          ],
+          "tombstones": []
+        }
+      }
+    },
+    {
+      "id": "NEG-TOMB-02",
+      "level": "core",
+      "category": "tombstone_write_boundary",
+      "target": "load",
+      "expected_rejection_reason": "tombstone.v0.json requires target_id (minLength 1): a tombstone with empty target_id is structurally rejected with LoadValidationError (SPEC 1.5).",
+      "expect": {
+        "error": "LoadValidationError"
+      },
+      "input": {
+        "bundles": [
+          {
+            "bundle": {
+              "id": "neg-tomb-02"
+            },
+            "mbcp_version": "0.1",
+            "records": [],
+            "tombstones": [
+              {
+                "target_id": "",
+                "deleted_at": "2026-12-13T01:00:00Z",
+                "reason": "empty target_id",
+                "derived_artifacts": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "NEG-BASELINE-01",
+      "level": "core",
+      "category": "baseline_unknown_id",
+      "target": "run_selfcheck",
+      "expected_rejection_reason": "PROTOCOL.md 6 / K1 pin: an expected-failures baseline naming an id outside the suite is a fail-closed baseline problem (exit 1), never ignored.",
+      "expect": {
+        "returncode": 1,
+        "stdout_contains": [
+          "BASELINE-PROBLEM",
+          "NOPE-99",
+          "unknown scenario id"
+        ]
+      },
+      "input": {
+        "baseline_ids": [
+          "NOPE-99"
+        ]
+      }
+    },
+    {
+      "id": "NEG-BASELINE-02",
+      "level": "core",
+      "category": "baseline_unknown_id",
+      "target": "run_selfcheck",
+      "expected_rejection_reason": "K1 real-case variant: DEL-07 exists in tests/scenarios/ but is harness-tier, so it is unknown to the core-tier baseline check and must fail closed.",
+      "expect": {
+        "returncode": 1,
+        "stdout_contains": [
+          "BASELINE-PROBLEM",
+          "DEL-07"
+        ]
+      },
+      "input": {
+        "baseline_ids": [
+          "DEL-07"
+        ]
+      }
+    },
+    {
+      "id": "NEG-OP-01",
+      "level": "core",
+      "category": "unknown_op",
+      "target": "run_scenarios",
+      "expected_rejection_reason": "K1 unknown-op pin (f06): a scenario with an unmapped op is a contract error (exit 2), never defaulted into a tier.",
+      "expect": {
+        "returncode": 2,
+        "stderr_contains": [
+          "unknown op"
+        ]
+      },
+      "input": {
+        "scenario": {
+          "id": "NEG-OP-01",
+          "spec_version": "0.1",
+          "level": "core",
+          "op": "regen-copy",
+          "input": {
+            "bundles": []
+          },
+          "expect": {}
+        }
+      }
+    },
+    {
+      "id": "NEG-SCHEMA-01",
+      "level": "core",
+      "category": "missing_required_field",
+      "target": "load",
+      "expected_rejection_reason": "bundle-record.v0.json required list: omitting record.integrity is a structural error -> LoadValidationError (SPEC 1.5).",
+      "expect": {
+        "error": "LoadValidationError"
+      },
+      "input": {
+        "bundles": [
+          {
+            "bundle": {
+              "id": "neg-schema-01"
+            },
+            "mbcp_version": "0.1",
+            "records": [
+              {
+                "id": "rec-no-integrity",
+                "kind": "fact",
+                "body": "body",
+                "scope": {
+                  "owner": "demo-user"
+                },
+                "time": {
+                  "created": "2026-12-13T00:00:00Z"
+                },
+                "lifecycle": "active",
+                "provenance": {
+                  "source": "starter-kit-demo"
+                },
+                "consent": {
+                  "exportable": true
+                },
+                "mbcp": {
+                  "load_policy": {
+                    "priority": "standard",
+                    "max_chars": 4096,
+                    "on_budget_exceed": "skip",
+                    "merge": "append_first_wins"
+                  }
+                }
+              }
+            ],
+            "tombstones": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "NEG-SCHEMA-02",
+      "level": "core",
+      "category": "missing_required_field",
+      "target": "load",
+      "expected_rejection_reason": "bundle-record.v0.json mbcp.load_policy requires all four policy keys: omitting 'merge' is a structural error -> LoadValidationError.",
+      "expect": {
+        "error": "LoadValidationError"
+      },
+      "input": {
+        "bundles": [
+          {
+            "bundle": {
+              "id": "neg-schema-02"
+            },
+            "mbcp_version": "0.1",
+            "records": [
+              {
+                "id": "rec-no-merge",
+                "kind": "fact",
+                "body": "body",
+                "scope": {
+                  "owner": "demo-user"
+                },
+                "time": {
+                  "created": "2026-12-13T00:00:00Z"
+                },
+                "lifecycle": "active",
+                "provenance": {
+                  "source": "starter-kit-demo"
+                },
+                "consent": {
+                  "exportable": true
+                },
+                "integrity": {
+                  "algo": "sha256",
+                  "digest": "bfd4d039e9f8aca33b52a877ded02f73846f28f9095c2bba178316be62ef7c1f"
+                },
+                "mbcp": {
+                  "load_policy": {
+                    "priority": "standard",
+                    "max_chars": 4096,
+                    "on_budget_exceed": "skip"
+                  }
+                }
+              }
+            ],
+            "tombstones": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "NEG-SCHEMA-03",
+      "level": "core",
+      "category": "missing_required_field",
+      "target": "import_bundle",
+      "expected_rejection_reason": "manifest.v0.json requires bundle/mbcp_version/records/tombstones on the write boundary: omitting tombstones -> LoadValidationError.",
+      "expect": {
+        "error": "LoadValidationError"
+      },
+      "input": {
+        "store": {
+          "records": [],
+          "tombstones": []
+        },
+        "bundle": {
+          "bundle": {
+            "id": "neg-schema-03"
+          },
+          "mbcp_version": "0.1",
+          "records": []
+        }
+      }
+    },
+    {
+      "id": "NEG-CONSENT-01",
+      "level": "core",
+      "category": "consent_authorization",
+      "target": "make_record",
+      "expected_rejection_reason": "A-31 / bundle-record.v0.json invariant (SPEC 1.3): provenance.sensitivity='secret' must not combine with consent.exportable=true on the build path.",
+      "expect": {
+        "error": "LoadValidationError"
+      },
+      "input": {
+        "record_id": "rec-secret",
+        "body": "classified",
+        "sensitivity": "secret",
+        "exportable": true
+      }
+    },
+    {
+      "id": "NEG-AUTH-01",
+      "level": "harness",
+      "category": "consent_authorization",
+      "target": "scenario_reference",
+      "expected_rejection_reason": "SPEC 1.2.7 fail-closed intake authorization: an unconfigured accept-list or unknown key_id raises AuthorizationRejectedError (PRP-03/PRP-04). Harness-tier contract reference; not implemented in the stdlib shape demo.",
+      "expect": {
+        "scenario": "tests/scenarios/prp-04.yaml",
+        "error": "AuthorizationRejectedError"
+      },
+      "input": {
+        "scenario_path": "tests/scenarios/prp-04.yaml"
+      }
+    }
+  ]
+}
