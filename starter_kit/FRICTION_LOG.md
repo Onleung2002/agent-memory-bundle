@@ -62,3 +62,40 @@ from SPEC.md + scenarios + schemas/*.json + the K1 brief only.
   only SPEC.md still cannot see schemas/ — the kit answers this by
   transcribing the normative shapes into PROTOCOL.md §4 (which ships
   with the kit), not by pretending the schema files travel with SPEC.
+- **f09（store container shape unpinned，K2 round 2026-12-13）**:
+  `schemas/*.json` pin manifests, records, tombstones, and receipts,
+  but no schema pins the in-memory `store` dict passed to
+  `import_bundle(store, bundle)` (SPEC §3a) or how a standalone journal
+  relates to it. `reference_store.py` keeps the exact §3a return shape
+  `{"records": [...], "tombstones": [...]}` and derives receipt
+  `inventory.bundle_set` from the pre-deletion manifest list instead of
+  inventing extra store keys.
+- **f10（unsigned L4 attestation placeholder，K2 round）**:
+  `schemas/deletion-receipt.v0.json` requires `attestation_sig` (hex128
+  ed25519), `attestation_pubkey` (hex64), and `key_id` (hex16). Python's
+  stdlib has no ed25519 and L4 signing is harness-tier, so the demo
+  emits all-zero placeholders and verifies only the internal SHA-256
+  links (`verify_receipt_digest`). No signature validity is claimed.
+- **f11（`key_id` fingerprint input encoding，K2 round）**: PROTOCOL.md
+  §4.1 / the receipt schema describe `key_id` as `SHA-256[:16]` of
+  `attestation_pubkey`, which is itself a 64-char lowercase hex string —
+  leaving whether the hash input is the raw 32-byte key or the ASCII
+  hex text unspecified (they produce different fingerprints). Demo uses
+  all-zero placeholders and leaves derivation TODO under A-47.
+- **f12（tombstone write-boundary scope，K2 round）**: SPEC §1.2 + A-37
+  pin `TombstonedIdRejectedError` for *incoming record copies* of a
+  tombstoned id (DEL-09). Tombstones naming an absent record id (DEL-02,
+  LOAD-02) or a duplicate `target_id` (DEL-04, DEL-06) are accepted and
+  merged (sorted `derived_artifacts` union), NOT rejected. The negative
+  fixtures therefore test resurrection rejection + missing required
+  tombstone keys, with a control test pinning unknown-target/duplicate
+  acceptance so nobody "fixes" acceptance into rejection by mistake.
+- **f13（no time-based grant / expiry field in schemas，K2 round）**:
+  the K2 brief lists an "expired grant" negative class. All 7 schemas
+  were checked: `consent` has `retention` (unconstrained string),
+  `exportable` (bool), and `redact` (bool); timestamps (`created`,
+  `issued_at`, `deleted_at`) carry no TTL/grace-window semantics, and
+  key rotation is explicitly deferred (SPEC §1.2.6). With no `expires_at`
+  or grant-validity field, inventing one was refused; logged as A-46
+  (OPEN, pending R3 RFC) and substituted with the schema-pinned A-31
+  secret/exportable invariant fixture.
