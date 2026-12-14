@@ -459,7 +459,9 @@ def _classify_object(obj: Any, label: str, out: ArtifactSet) -> bool:
     if "ack" in keys and "integrity" in keys:
         out.acks.append((label, obj))
         return True
-    if "manifests" in keys or "store" in keys or "bundles" in keys:
+    if keys & {"manifests", "store", "bundles", "receipts", "packs", "acks", "journal"} or (
+        "integrity" not in keys and keys & {"receipt", "pack", "ack"}
+    ):
         if "manifests" in keys:
             if not isinstance(obj["manifests"], list):
                 raise ValueError(f"{label}.manifests must be an array")
