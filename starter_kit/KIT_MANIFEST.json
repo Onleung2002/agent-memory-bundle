@@ -1,6 +1,6 @@
 {
   "kit": "mbcp-starter-kit",
-  "kit_version": "0.1.0",
+  "kit_version": "0.2.0",
   "spec_version": "0.1",
   "spec_commit": "fa0894e675d38249967e65a8c960b8f27e455612",
   "tier": "core",
@@ -9,6 +9,14 @@
     "version": "0.1",
     "defined_in": "starter_kit/PROTOCOL.md",
     "protocol_md_sha256": "71cf8ff4e6325718c78092045160869a8dfb51559068c89f34bb5dfe925808e9"
+  },
+  "artifacts": {
+    "algorithm": "sha256",
+    "files": {
+      "README.md": "d8aa03d74606f52fa60aefab354c19b9bb05903b311228dfb9409967c0a1a428",
+      "reference_verifier.py": "ee304e3d99ec9024fb9ddb2f34b09692b98cc405185820ec0e0f82aa64856234",
+      "verifier_checks_catalog.md": "73a380822b059662cf4cd6cc8e11980d364bba748235e1e389758a95543425bd"
+    }
   },
   "scenario_snapshot": {
     "algorithm": "sha256",
