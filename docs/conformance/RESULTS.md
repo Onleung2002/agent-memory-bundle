@@ -78,3 +78,14 @@ MBCP 同 ACB 係**兩個唔同 Community Group** 嘅項目：ACB 係 W3C Agent C
 
 - **[1]** ACB v0.1 canonical text（Status、§1 per-check record／states、§5.1–5.2 roll-up、§5.4 discriminating power）：W3C `public-agent-conformance` archive Sep/0087，<https://lists.w3.org/Archives/Public/public-agent-conformance/2026Sep/0087.html>；pin digest：sha256 `3736f55604d66a5b34445b25226a3b58b4bfef5bb1caa1064b802c656ccf0cac`（archive HTML page as fetched 2026-12-11，65,159 bytes；hypermail page 含 generated chrome，digest pin 住成頁 fetched bytes）。
 - **[2]** First-adopter 先例參照（僅作 ACB v0.1 report 格式先例，唔代表 MBCP 同 agmi 有任何關係）：Yasha Khandelwal 嘅 agmi scorecard as v0.1 report，W3C `public-agent-conformance` archive Oct/0151，<https://lists.w3.org/Archives/Public/public-agent-conformance/2026Oct/0151.html>；pin digest：sha256 `f8ed75dbaa5cd79e576b5aebb8e3b64d35ee3a1bae13c498c2183293b7260d5b`（11,138 bytes，fetched 2026-12-11；同樣 pin 成頁 hypermail HTML）。
+
+## External reproductions
+
+A reproduction establishes the values at the pinned commit on the recorded environment and nothing beyond it — no endorsement by either party, no claim about later commits.
+
+| runner | suite | commit pin | environment | result | source |
+|---|---|---|---|---|---|
+| Xinghua Zhao | MBCP conformance suite | `a7110bb` | fresh clone, linux-x86_64 | 30/30 scenarios, exit 0 | Zhao 2026-12-08 email to the list thread (Re: Use-case catalogue, working draft 2) |
+| Chung On Leung, individual participant | fg-tida-paris-2026 | `492f004c2761d69a92e9375a8ebc0b0c9c9fea5e` | Linux x86_64 (isolated container, no network for the five offline commands), Python 3.13.5, clean clone | self-test 52/52; must_reject 5/5; prove_red 5/5; check_competitors 7 rows; facts consistent; all exit 0 | [fg-tida-paris-2026 Issue #26](https://github.com/zhaoxinghua09-cell/fg-tida-paris-2026/issues/26), entry recorded by the maintainer 2026-12-13 |
+
+兩行對稱：reproduction 係 reproduction——兩個方向都只 pin 當時 commit 嘅可重現值，唔構成任何一方對另一方嘅认可、認證或背書，亦無任何 later-commit 主張。
