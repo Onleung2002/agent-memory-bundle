@@ -272,9 +272,15 @@ def test_rv_04_clean_signed_sample_all_derived_pass():
         report = json.loads(out_path.read_text(encoding="utf-8"))
         s = report["summary"]
         assert s["fail"] == 0 and s["ok"] is True
-        assert s["pass"] >= 28, s
-        assert s["skip"] == 14
+        assert s["pass"] == 26, s
+        assert s["skip"] == 16
         assert s["pass"] + s["fail"] + s["skip"] == s["total"] == 42
+        # R-02/P-02 preimage/mirror legs are NOT DERIVED (A-49 OPEN) skips;
+        # R-05 reconciles against the co-supplied manifests.
+        for cid in ("R-02", "P-02"):
+            assert _check(report, cid)["status"] == "skip"
+            assert "A-49 OPEN" in _check(report, cid)["reason"]
+        assert _check(report, "R-05")["status"] == "pass"
         for check in report["checks"]:
             assert check["clauses"], check
 
@@ -293,6 +299,8 @@ def test_rv_05_k2_demo_state_only_l02_placeholder_fails():
         failed = [c["id"] for c in report["checks"] if c["status"] == "fail"]
         assert failed == ["L-02"], report["checks"]
         assert "small-order or identity" in _check(report, "L-02")["reason"]
+        s = report["summary"]
+        assert (s["pass"], s["fail"], s["skip"]) == (21, 1, 20), s
 
 
 # ------------------------------------------------- K2 x K3 13-case interface
@@ -462,10 +470,27 @@ def test_rv_09_receipt_tombstone_and_inventory_digest_gates():
     sample = _clean_sample()
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
+        # Valid hex64 but wrong tombstone_digest preimage: R-02 is NOT
+        # DERIVED (A-49 OPEN) so it skips rather than fails; the signed
+        # envelope is still caught by L-02.
         bad_ts = copy.deepcopy(sample)
         bad_ts["receipt"]["receipt"]["tombstone_digest"] = "0" * 64
         _, r1 = _verify_obj(bad_ts, tmp_path, "bad_ts.json")
-        assert _check(r1, "R-02")["status"] == "fail"
+        assert _check(r1, "R-02")["status"] == "skip"
+        assert "A-49 OPEN" in _check(r1, "R-02")["reason"]
+        assert _check(r1, "L-02")["status"] == "fail"
+
+        # Schema-pinned hex64 pattern on tombstone_digest is still DERIVED.
+        bad_fmt = copy.deepcopy(sample)
+        bad_fmt["receipt"]["receipt"]["tombstone_digest"] = "not-hex64"
+        _, r1b = _verify_obj(bad_fmt, tmp_path, "bad_ts_fmt.json")
+        assert _check(r1b, "R-02")["status"] == "fail"
+        assert "tombstone_digest" in _check(r1b, "R-02")["reason"]
+
+        # Without co-supplied manifests, R-05 skips rather than passing.
+        _, r1c = _verify_obj({"receipt": sample["receipt"]}, tmp_path, "receipt_only.json")
+        assert _check(r1c, "R-05")["status"] == "skip"
+        assert "no co-supplied manifests" in _check(r1c, "R-05")["reason"]
 
         bad_inv = copy.deepcopy(sample)
         bad_inv["receipt"]["receipt"]["inventory"]["bundle_set"] = ["demo-bundle-a"]
@@ -491,6 +516,14 @@ def test_rv_10_receipt_supersession_chain_and_under_report():
                                issued_at="2026-12-13T05:00:00Z", supersedes=r1["integrity"]["digest"])
         _, bad = _verify_obj({"receipts": [r1, shrunk]}, tmp_path, "chain_shrunk.json")
         assert _check(bad, "R-07")["status"] == "fail"
+        # Cross-target supersedes link -> recorded defensive guard (beyond
+        # SPEC 1.2.2 text) fails R-06 closed.
+        other = _make_receipt(_make_tombstone("rec-other"),
+                              [{"id": "rec-other", "digest": "c" * 64}], ["b1"],
+                              issued_at="2026-12-13T06:00:00Z", supersedes=r1["integrity"]["digest"])
+        _, cross = _verify_obj({"receipts": [r1, other]}, tmp_path, "chain_cross_target.json")
+        assert _check(cross, "R-06")["status"] == "fail"
+        assert "defensive guard beyond SPEC 1.2.2 text" in _check(cross, "R-06")["reason"]
 
 
 def test_rv_11_propagation_pack_binds_source_root_and_ack():
@@ -511,11 +544,18 @@ def test_rv_11_propagation_pack_binds_source_root_and_ack():
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         _, ok = _verify_obj({"pack": pack_a, "ack": ack}, tmp_path, "pack_ack_ok.json")
-        assert _check(ok, "P-03")["status"] == "pass" and _check(ok, "A-01")["status"] == "pass"
+        assert _check(ok, "P-03")["status"] == "pass" and _check(ok, "ACK-01")["status"] == "pass"
+        assert _check(ok, "P-02")["status"] == "skip"
+        assert "A-49 OPEN" in _check(ok, "P-02")["reason"]
         bad_pack = copy.deepcopy(pack_a)
         bad_pack["pack"]["pack_digest"] = pack_b["pack"]["pack_digest"]
         _, bad = _verify_obj({"pack": bad_pack, "ack": ack}, tmp_path, "pack_bad.json")
         assert _check(bad, "P-03")["status"] == "fail"
+        # Schema-pinned hex64 item pattern on tombstone_digests stays DERIVED.
+        bad_digests = copy.deepcopy(pack_a)
+        bad_digests["pack"]["tombstone_digests"] = ["not-hex64"]
+        _, bad_p02 = _verify_obj({"pack": bad_digests}, tmp_path, "pack_bad_digests.json")
+        assert _check(bad_p02, "P-02")["status"] == "fail"
 
 
 def test_rv_12_usage_errors_exit_2():

@@ -840,7 +840,7 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
     if not arts.receipts:
         return [
             _skip("R-01", "Receipt envelope and body schema", "SPEC 1.2.6; deletion-receipt.v0", "no deletion receipt supplied"),
-            _skip("R-02", "Embedded tombstone and tombstone_digest", "SPEC 1.2; A-36", "no deletion receipt supplied"),
+            _skip("R-02", "Embedded tombstone and tombstone_digest", "SPEC 1.2; A-49", "no deletion receipt supplied"),
             _skip("R-03", "removed_records entry shape", "SPEC 1.2.1/1.2.2", "no deletion receipt supplied"),
             _skip("R-04", "Inventory block internal consistency", "SPEC 1.2.4", "no deletion receipt supplied"),
             _skip("R-05", "Inventory point-in-time reconciliation", "SPEC 1.2.4", "no deletion receipt supplied"),
@@ -906,15 +906,13 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
         if not isinstance(prop, dict) or set(prop) != {"propagated_to"} or not isinstance(prop.get("propagated_to"), list):
             r01.append(f"{label}.receipt.propagation must be {{'propagated_to': [...]}}")
 
-        # R-02: tombstone + digest + mirror.
+        # R-02: embedded tombstone shape + tombstone_digest hex64 pattern are
+        # schema-pinned (DERIVED); preimage + mirror legs are NOT DERIVED
+        # (ambiguity A-49 OPEN) and skipped without judgement.
         tomb = rcpt.get("tombstone")
         r02 += _validate_tombstone(tomb, f"{label}.receipt.tombstone")
-        if isinstance(tomb, dict) and not _validate_tombstone(tomb, "t"):
-            if rcpt.get("tombstone_digest") != canonical_sha256(tomb):
-                r02.append(f"{label}: receipt.tombstone_digest != canonical_sha256(receipt.tombstone)")
-            for key in ("target_id", "reason", "derived_artifacts"):
-                if rcpt.get(key) != tomb.get(key):
-                    r02.append(f"{label}: receipt.{key} does not mirror receipt.tombstone.{key}")
+        if not _is_str(rcpt.get("tombstone_digest")) or not HEX64_RE.match(rcpt["tombstone_digest"]):
+            r02.append(f"{label}.receipt.tombstone_digest must be 64 lowercase hex chars")
 
         # R-03: removed_records shape.
         rem = rcpt.get("removed_records")
@@ -971,8 +969,10 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
                 r06.append(f"{cur_label}: supersedes {sup[:12]}… names no receipt in the supplied chain")
                 break
             prev_label, prev_env = by_digest[sup]
+            # Defensive guard beyond SPEC 1.2.2 text (invented guard, recorded):
+            # a supersession link naming a different target_id fails closed.
             if prev_env["receipt"].get("target_id") != rcpt.get("target_id"):
-                r06.append(f"{cur_label}: supersedes {prev_label} for a different target_id")
+                r06.append(f"{cur_label}: supersedes {prev_label} for a different target_id (defensive guard beyond SPEC 1.2.2 text)")
                 break
             prev_removals = {(e["id"], e["digest"]) for e in prev_env["receipt"].get("removed_records", []) if isinstance(e, dict)}
             cur_removals = {(e["id"], e["digest"]) for e in rcpt.get("removed_records", []) if isinstance(e, dict)}
@@ -980,12 +980,24 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
                 r07.append(f"{cur_label}: superseding receipt drops removal accounting reported by {prev_label}")
             cur, cur_label = prev_env, prev_label
 
+    r02_result = (
+        _res("R-02", "Embedded tombstone and tombstone_digest", "SPEC 1.2; deletion-receipt.v0", r02, "")
+        if r02 else
+        _skip("R-02", "Embedded tombstone and tombstone_digest", "SPEC 1.2; A-49",
+              "ambiguity A-49 OPEN — tombstone_digest preimage and target_id/reason/derived_artifacts mirror consistency undecided (embedded tombstone shape + hex64 pattern DERIVED and checked)")
+    )
+    r05_result = (
+        _res("R-05", "Inventory point-in-time reconciliation", "SPEC 1.2.4", r05, "recorded inventory matches co-supplied root manifests")
+        if arts.manifests else
+        _skip("R-05", "Inventory point-in-time reconciliation", "SPEC 1.2.4",
+              "no co-supplied manifests to reconcile against recorded inventory.bundle_set")
+    )
     return [
         _res("R-01", "Receipt envelope and body schema", "SPEC 1.2.6; deletion-receipt.v0", r01, "all receipt envelopes satisfy required keys, consts, hex patterns, additionalProperties=false"),
-        _res("R-02", "Embedded tombstone and tombstone_digest", "SPEC 1.2; A-36", r02, "embedded tombstones valid, digests match, mirrored fields agree"),
+        r02_result,
         _res("R-03", "removed_records entry shape", "SPEC 1.2.1/1.2.2", r03, "every removed_records entry carries id + hex64 digest"),
         _res("R-04", "Inventory block internal consistency", "SPEC 1.2.4", r04, "bundle_set sorted/unique and inventory_digest == canonical_sha256(bundle_set)"),
-        _res("R-05", "Inventory point-in-time reconciliation", "SPEC 1.2.4", r05, "recorded inventory matches co-supplied root manifests" if arts.manifests else "no manifests co-supplied; internal check only"),
+        r05_result,
         _res("R-06", "Supersession chain integrity", "SPEC 1.2.2", r06, "every supersedes link resolves by integrity.digest and the chain is acyclic"),
         _res("R-07", "Under-report immutability", "SPEC 1.2.1; A-38", r07, "superseding receipts never shrink prior removal accounting"),
         _skip("R-08", "Receipt envelope integrity.digest preimage", "SPEC 1.2.6", "ambiguity A-47 OPEN — canonical_sha256({'receipt': ...}) vs canonical_sha256(receipt) undecided"),
@@ -1022,14 +1034,11 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
             p01.append(f"{label}.pack.issued_at: {err}")
         tombs = pack.get("tombstones")
         digests = pack.get("tombstone_digests")
-        if not isinstance(tombs, list) or not isinstance(digests, list):
-            p02.append(f"{label}.pack.tombstones and tombstone_digests must be arrays")
+        if not isinstance(tombs, list) or not isinstance(digests, list) or not all(_is_str(d) and HEX64_RE.match(d) for d in digests):
+            p02.append(f"{label}.pack.tombstones must be an array and tombstone_digests an array of hex64 strings")
         else:
             for i, t in enumerate(tombs):
                 p01 += _validate_tombstone(t, f"{label}.pack.tombstones[{i}]")
-            actual_digests = sorted(canonical_sha256(t) for t in tombs if isinstance(t, dict) and not _validate_tombstone(t, "t"))
-            if digests != actual_digests:
-                p02.append(f"{label}: pack.tombstone_digests != sorted canonical digests of pack.tombstones")
         expected_pack_digest = canonical_sha256({
             "source_root": pack.get("source_root"),
             "tombstone_digests": sorted(digests) if isinstance(digests, list) else [],
@@ -1045,9 +1054,15 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
         except ValueError as err:
             p04.append(f"{label}: {err}")
     if arts.packs:
+        p02_result = (
+            _res("P-02", "Pack tombstone digest set", "SPEC 1.2; propagation-pack.v0", p02, "")
+            if p02 else
+            _skip("P-02", "Pack tombstone digest set", "SPEC 1.2; A-49",
+                  "ambiguity A-49 OPEN — pack.tombstone_digests preimage undecided (array + hex64 item pattern DERIVED and checked)")
+        )
         results += [
             _res("P-01", "Propagation pack schema", "SPEC 1.2.6; propagation-pack.v0", p01, "all pack envelopes satisfy schema"),
-            _res("P-02", "Pack tombstone digest set", "SPEC 1.2; A-36", p02, "tombstone_digests equals sorted canonical digests of pack tombstones"),
+            p02_result,
             _res("P-03", "Pack digest binds source_root", "SPEC 2 (audit-7); PROTOCOL.md 4.3", p03, "pack_digest binds source_root + sorted tombstone_digests and attestation mirrors"),
             _res("P-04", "Ed25519 propagation pack signature", "SPEC 1.2.6", p04, "all pack signatures verify over canonical {integrity, pack}"),
             _skip("P-05", "Pack envelope digest and key_id preimages", "SPEC 1.2.6", "ambiguity A-47 OPEN"),
@@ -1055,7 +1070,7 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
     else:
         for cid, name, clause, reason in (
             ("P-01", "Propagation pack schema", "SPEC 1.2.6; propagation-pack.v0", "no propagation pack supplied"),
-            ("P-02", "Pack tombstone digest set", "SPEC 1.2; A-36", "no propagation pack supplied"),
+            ("P-02", "Pack tombstone digest set", "SPEC 1.2; A-49", "no propagation pack supplied"),
             ("P-03", "Pack digest binds source_root", "SPEC 2 (audit-7)", "no propagation pack supplied"),
             ("P-04", "Ed25519 propagation pack signature", "SPEC 1.2.6", "no propagation pack supplied"),
             ("P-05", "Pack envelope digest and key_id preimages", "SPEC 1.2.6", "ambiguity A-47 OPEN"),
@@ -1073,45 +1088,45 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
                 auth_fail.append(f"{label}: pack key_id {kid!r} not in supplied accept-list (SPEC 1.2.7)")
         results.append(_res("P-06", "Propagation intake accept-list authorization", "SPEC 1.2.7", auth_fail, "all packs match an authorized source in the supplied accept-list"))
 
-    a01 = []
+    ack01 = []
     for label, env in arts.acks:
         req_ack = {"for_source_root", "pack_digest", "imported_tombstone_digests", "imported_at", "limitations"}
-        a01 += _check_keys(env, {"ack", "integrity"}, {"ack", "integrity"}, label)
+        ack01 += _check_keys(env, {"ack", "integrity"}, {"ack", "integrity"}, label)
         if not isinstance(env, dict):
             continue
         integ, ack = env.get("integrity"), env.get("ack")
         if not isinstance(integ, dict) or set(integ) != {"algo", "digest"} or integ.get("algo") != "sha256" or not _is_str(integ.get("digest")) or not HEX64_RE.match(integ["digest"]):
-            a01.append(f"{label}.integrity must have algo='sha256' and hex64 digest")
-        a01 += _check_keys(ack, req_ack, req_ack, f"{label}.ack")
+            ack01.append(f"{label}.integrity must have algo='sha256' and hex64 digest")
+        ack01 += _check_keys(ack, req_ack, req_ack, f"{label}.ack")
         if not isinstance(ack, dict):
             continue
         if not _is_str(ack.get("for_source_root"), 1) or not _is_str(ack.get("pack_digest")) or not HEX64_RE.match(ack["pack_digest"]):
-            a01.append(f"{label}.ack for_source_root/pack_digest invalid")
+            ack01.append(f"{label}.ack for_source_root/pack_digest invalid")
         if not isinstance(ack.get("imported_tombstone_digests"), list) or not all(_is_str(d) and HEX64_RE.match(d) for d in ack.get("imported_tombstone_digests", [])):
-            a01.append(f"{label}.ack.imported_tombstone_digests must be an array of hex64 digests")
+            ack01.append(f"{label}.ack.imported_tombstone_digests must be an array of hex64 digests")
         try:
             parse_rfc3339_instant(ack.get("imported_at"))
         except ValueError as err:
-            a01.append(f"{label}.ack.imported_at: {err}")
+            ack01.append(f"{label}.ack.imported_at: {err}")
         if not isinstance(ack.get("limitations"), list) or not ack["limitations"] or not all(_is_str(x) for x in ack["limitations"]):
-            a01.append(f"{label}.ack.limitations must be a non-empty string array")
+            ack01.append(f"{label}.ack.limitations must be a non-empty string array")
         if arts.packs:
             matched = [p for _, p in arts.packs if isinstance(p, dict) and p.get("pack", {}).get("pack_digest") == ack.get("pack_digest")]
             if not matched:
-                a01.append(f"{label}: pack_digest {ack.get('pack_digest', '')[:12]}… matches no supplied pack")
+                ack01.append(f"{label}: pack_digest {ack.get('pack_digest', '')[:12]}… matches no supplied pack")
             else:
                 pbody = matched[0]["pack"]
                 if ack.get("for_source_root") != pbody.get("source_root"):
-                    a01.append(f"{label}: for_source_root != pack.source_root")
+                    ack01.append(f"{label}: for_source_root != pack.source_root")
                 if sorted(set(ack["imported_tombstone_digests"])) != sorted(pbody["tombstone_digests"]):
-                    a01.append(f"{label}: imported_tombstone_digests != pack.tombstone_digests")
+                    ack01.append(f"{label}: imported_tombstone_digests != pack.tombstone_digests")
     if arts.acks:
-        results.append(_res("A-01", "Propagation ack schema and pack binding", "SPEC 1.2; propagation-ack.v0",
-                            a01, "ack schemas valid and bound to supplied packs"))
+        results.append(_res("ACK-01", "Propagation ack schema and pack binding", "SPEC 1.2; propagation-ack.v0",
+                            ack01, "ack schemas valid and bound to supplied packs"))
     else:
-        results.append(_skip("A-01", "Propagation ack schema and pack binding", "SPEC 1.2; propagation-ack.v0",
+        results.append(_skip("ACK-01", "Propagation ack schema and pack binding", "SPEC 1.2; propagation-ack.v0",
                              "no propagation ack supplied"))
-    results.append(_skip("A-02", "Propagation ack envelope integrity.digest preimage", "propagation-ack.v0",
+    results.append(_skip("ACK-02", "Propagation ack envelope integrity.digest preimage", "propagation-ack.v0",
                          "ambiguity A-48 OPEN — PROTOCOL.md 4.4 does not pin wrapped vs inner ack preimage"))
     return results
 

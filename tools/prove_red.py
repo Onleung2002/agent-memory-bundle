@@ -503,13 +503,14 @@ CASES = [
         ],
     },
     {
-        "name": "verifier-receipt-tombstone-digest-unchecked",
-        # PROTOCOL.md 4.1: receipt.tombstone_digest binds the embedded tombstone.
+        "name": "verifier-receipt-tombstone-digest-pattern-unchecked",
+        # deletion-receipt.v0: receipt.tombstone_digest hex64 pattern is the
+        # DERIVED leg of R-02 (the preimage/mirror leg is A-49 OPEN skip).
         "patches": [
             (
                 "starter_kit/reference_verifier.py",
-                '            if rcpt.get("tombstone_digest") != canonical_sha256(tomb):\n',
-                '            if False and rcpt.get("tombstone_digest") != canonical_sha256(tomb):\n',
+                '        if not _is_str(rcpt.get("tombstone_digest")) or not HEX64_RE.match(rcpt["tombstone_digest"]):\n',
+                '        if False and (not _is_str(rcpt.get("tombstone_digest")) or not HEX64_RE.match(rcpt["tombstone_digest"])):\n',
             )
         ],
         "specs": [

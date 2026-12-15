@@ -136,6 +136,12 @@ from SPEC.md + scenarios + schemas/*.json + the K1 brief only.
   NOT downgraded to skip; the clean-sample test builds and signs a real
   RFC 8032 receipt/pack instead. Envelope `integrity.digest` and
   `key_id` encoding remain `NOT DERIVED (A-47 OPEN)` skips.
+  **Erratum (2026-12-14 micro-fix)**: the original entry misreported the
+  roll-up as `21 pass / 1 fail / 20 skip`; the pre-fix K2 demo run was
+  `22 pass / 1 fail / 19 skip`. After the A-49 downgrade moved `R-02`
+  from pass to skip (the demo carries no pack, so `P-02` was already a
+  no-pack skip), the post-fix K2 demo roll-up is `21 pass / 1 fail /
+  20 skip`.
 - **f17（NEG-DIGEST-03 vs A-47 OPEN，K3 round）**: K2 fixture
   `NEG-DIGEST-03` expects a 1-byte edit to `receipt.reason` to fail
   envelope `integrity.digest` (`verify_receipt_digest`), but A-47
@@ -147,7 +153,7 @@ from SPEC.md + scenarios + schemas/*.json + the K1 brief only.
   `{integrity, receipt}`); on an unsigned placeholder receipt no digest
   check fires. This is the exact K2xK3 interface gap caused by A-47,
   reported openly rather than silently picking `reading_a`. The same
-  gap on the unsigned ack envelope is filed as **A-48** (`A-02` skip).
+  gap on the unsigned ack envelope is filed as **A-48** (`ACK-02` skip).
 - **f18（load/import output context needed for full §1.2 projection，
   K3 round）**: static manifests alone may legitimately carry both a
   tombstone and a record for the same id (f12 control: accepted at
@@ -160,4 +166,6 @@ from SPEC.md + scenarios + schemas/*.json + the K1 brief only.
   §1.2.6 key-loss/rotation lifecycle, §1.2.8 pending retry queue) and
   L3 derived-artifact erasure (no v0.1 proof schema;
   `derived_artifacts_verified` is const false) are likewise reported as
-  NOT DERIVED skips, giving 14 skips out of 42 catalog checks.
+  NOT DERIVED skips, giving 14 skips out of 42 catalog checks. (Updated
+  2026-12-14 micro-fix: 16 skips out of 42 on the clean signed sample
+  after `R-02`/`P-02` preimage legs became `A-49 OPEN` skips; see f16.)

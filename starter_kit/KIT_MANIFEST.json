@@ -14,8 +14,8 @@
     "algorithm": "sha256",
     "files": {
       "README.md": "d8aa03d74606f52fa60aefab354c19b9bb05903b311228dfb9409967c0a1a428",
-      "reference_verifier.py": "ee304e3d99ec9024fb9ddb2f34b09692b98cc405185820ec0e0f82aa64856234",
-      "verifier_checks_catalog.md": "73a380822b059662cf4cd6cc8e11980d364bba748235e1e389758a95543425bd"
+      "reference_verifier.py": "e58169fe65b210e2bec3432bcf5a7f99a35bbfd6fd83b6db8dd737230ad96f01",
+      "verifier_checks_catalog.md": "a411ef766b50b6a2c6f24fb50985b8bf1fada75088479394ab8d91f443c93fbb"
     }
   },
   "scenario_snapshot": {
