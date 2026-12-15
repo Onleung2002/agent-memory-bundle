@@ -192,6 +192,13 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **背景**：R1/R4/R8/R11–R13 係 MBCP 同 SAIHM 兩個格式共同缺位（行業格式層共同缺位，唔係 MBCP 對 SAIHM 嘅 defect 差異）——正係 R3 RFC 應該企嘅位；R14（portability）由 NS 翻 S 係 MBCP 同 SAIHM 嘅關鍵分別（bundle 格式 + propagation pack 就係 export container）。
 - **紀律**：三個候選幾多入 R3 RFC scope、措辭點寫，全部等 RFC 開筆時裁決；本節唔改任何 SPEC 條文。
 
+## K3 verify findings backlog（Isaac 裁決 2026-12-14）
+
+- **F-A11（R3，Isaac 加條）—— ed25519 hardening 分岔**：reference verifier 按 SPEC §1.2.6 做 small-order/identity/non-canonical pubkey 拒收（extended twisted-Edwards + cofactored 方程 `[8S]B == [8]R + [8k]A`）；mbcp 實做 docstring 自己聲明唔做呢層 hardening（affine + cofactorless `[S]B == R + [k]A`）。即係 reference verifier 比 reference implementation 更嚴：外部實作者照 mbcp 行為整，可能整出 verifier 會拒嘅 artifact。R3 時 mbcp 要麼補 hardening 收斂返 SPEC，要麼 SPEC/RESULTS 誠實記錄 divergence——唔准靜默。
+- **F-A4（R3/跟進）**：C-02（escaped-JSON 檢查）作 artifact 檢查近乎空轉（producer 嘅 `\uXXXX` 喺 JSON parse 從不可觀測），且有 literal `\u` + 非 ASCII 誤報角——catalog 標明 canonical-form 自檢性質或降格。
+- **F-A7（跟進）**：T-04 store 分支 tombstones dedupe 前提、T-05/T-06 tombstone key set 來源（all_tombstones 含 receipt 內嵌/pack）超出 §1.2 條文字面 scope——作跨 artifact mirror 可接受，記錄在案。
+- **F-A10（記錄）**：test fixture `_sign_envelope` 嵌 A-47 reading_a（wrapped preimage + raw-pubkey key_id）——verifier 對呢兩欄零檢查（skip）所以 inert，同 K2 demo「暫採 reading_a 標 TODO」先例一致。
+
 ## K2 M-1 — kit-demo canonicalization pin gap（R3 optional，2026-12-13）
 
 - Verifier B mutation probe：改 `starter_kit/reference_store.py` `canonical_bytes` separators（compact→spaced），全套 452u 時點**零偵測**——negative fixtures 嘅 digest preimage 全係 scalar string（separator 無效），object-level digest（bundle-order/tombstone tiebreak/receipt envelope）喺 mutation 下自洽。

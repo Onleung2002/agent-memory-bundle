@@ -277,7 +277,7 @@ fields.
 - **Kit semver**: major = contract callable signatures or scenario
   compare-semantics change (follows a SPEC revision); minor = additive
   (new fixtures, scenarios, protocol fields); patch = text/tooling
-  fixes. Current: **0.1.0**.
+  fixes. Current: **0.2.0**.
 - **SPEC anchor**: `spec_commit` is the last commit touching SPEC.md
   (`git log -1 --format=%H -- SPEC.md`), computed by
   `build_manifest.py` — never hand-filled, and deliberately NOT HEAD:
