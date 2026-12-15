@@ -1,4 +1,4 @@
-# MBCP Second-Implementation Starter Kit (v0.1.0, K1 round)
+# MBCP Second-Implementation Starter Kit (v0.2.0, K1–K3 rounds)
 
 > **Honesty first (RFC R1 Q6):** a starter kit self-check is a
 > **self-declaration tool, not a conformance proof**. Recognized
@@ -37,6 +37,18 @@ expected and honest.
 - `run_selfcheck.py` — the single-command self-check runner.
 - `adapter_demo.py` — shape demo of the adapter contract (not a
   reference implementation; the blind-written reference store is K2).
+- `reference_store.py` — K2 in-memory shape demo of the store and
+  L1 receipt shapes (unsigned placeholder attestation, not a reference
+  implementation).
+- `reference_verifier.py` — K3 static artifact verifier: an **artifact
+  inspection mirror, not a second implementation** (it does not compete
+  for the G1 independent-implementation role). Checks bundle manifests,
+  store states, tombstone journals, deletion receipts, propagation packs
+  and acks against SPEC §1.2.x-traceable checks, with three-state
+  `pass`/`fail`/`skip` roll-up (`skip` = NOT DERIVED open ambiguity or
+  runtime-only clause, never counted as a pass).
+- `verifier_checks_catalog.md` — K3 blind-derived check catalog (42
+  checks mapped to SPEC clause ids before implementation).
 - `EXPECTED_FAILURES.json` — empty baseline template (SPEC §3 R1).
 - `KIT_MANIFEST.json` — version pins: SPEC commit anchor, snapshot
   digests, protocol version (regenerate with `build_manifest.py`).

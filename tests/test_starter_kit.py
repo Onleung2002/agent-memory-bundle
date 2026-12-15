@@ -371,7 +371,7 @@ def _sha256_bytes(data):
 def test_sc_kit_30_manifest_cross_check_recomputed_from_tree():
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     assert manifest["kit"] == "mbcp-starter-kit"
-    assert manifest["kit_version"] == "0.1.0"
+    assert manifest["kit_version"] == "0.2.0"
 
     # spec_commit: last commit touching SPEC.md, recomputed live
     out = subprocess.run(

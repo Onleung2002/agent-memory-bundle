@@ -30,9 +30,10 @@ SCENARIO_DIR = KIT_ROOT / "scenarios"
 MANIFEST_PATH = KIT_ROOT / "KIT_MANIFEST.json"
 PROTOCOL_PATH = KIT_ROOT / "PROTOCOL.md"
 
-KIT_VERSION = "0.1.0"
+KIT_VERSION = "0.2.0"
 PROTOCOL_NAME = "mbcp-starter-kit-subprocess-json"
 PROTOCOL_VERSION = "0.1"
+ARTIFACT_FILES = ("README.md", "reference_verifier.py", "verifier_checks_catalog.md")
 
 
 def _sha256_bytes(data):
@@ -90,6 +91,13 @@ def build_manifest():
             "version": PROTOCOL_VERSION,
             "defined_in": "starter_kit/PROTOCOL.md",
             "protocol_md_sha256": _sha256_bytes(PROTOCOL_PATH.read_bytes()),
+        },
+        "artifacts": {
+            "algorithm": "sha256",
+            "files": {
+                name: _sha256_bytes((KIT_ROOT / name).read_bytes())
+                for name in ARTIFACT_FILES
+            },
         },
         "scenario_snapshot": snapshot,
         "generated_by": "starter_kit/build_manifest.py",

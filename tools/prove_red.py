@@ -417,6 +417,181 @@ CASES = [
             "tests/test_starter_kit.py::test_sc_kit_30_manifest_cross_check_recomputed_from_tree",
         ],
     },
+    {
+        "name": "verifier-record-digest-check-disabled",
+        # SPEC 1.6: a 1-byte body edit must fail C-03.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '        if actual != integ["digest"]:\n',
+                '        if False and actual != integ["digest"]:\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_06_k2_negative_fixtures_interface_consistency",
+        ],
+    },
+    {
+        "name": "verifier-canonical-ensure-ascii-true",
+        # SPEC 1.4: raw UTF-8, never \uXXXX escapes.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)\n',
+                '    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_02_canonical_form_sorts_keys_raw_utf8_and_rejects_nonfinite",
+        ],
+    },
+    {
+        "name": "verifier-canonical-sort-keys-off",
+        # SPEC 1.4: object keys sorted recursively.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)\n',
+                '    text = json.dumps(value, sort_keys=False, separators=(",", ":"), ensure_ascii=False)\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_02_canonical_form_sorts_keys_raw_utf8_and_rejects_nonfinite",
+        ],
+    },
+    {
+        "name": "verifier-write-boundary-casefold-disabled",
+        # SPEC 1.2 + A-37: store-journal tombstoned id comparison is case-insensitive.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '            if isinstance(rec, dict) and _is_str(rec.get("id")) and normalize_id(rec["id"]) in store_tomb_keys:\n',
+                '            if isinstance(rec, dict) and _is_str(rec.get("id")) and rec["id"] in store_tomb_keys:\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_06_k2_negative_fixtures_interface_consistency",
+            "tests/test_reference_verifier.py::test_rv_08_write_boundary_casefold_and_store_survivor_rejected",
+        ],
+    },
+    {
+        "name": "verifier-tombstone-dedupe-union-dropped",
+        # SPEC 1.2: derived_artifacts is the sorted union across all copies.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '        arts = sorted({art for copy_ in copies for art in copy_["derived_artifacts"]})\n',
+                '        arts = []\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_07_tombstone_dedupe_instant_tiebreak_and_union",
+        ],
+    },
+    {
+        "name": "verifier-tombstone-tiebreak-string-order",
+        # SPEC 1.2: deleted_at compares as RFC3339 instants, never strings.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '            key=lambda t: (parse_rfc3339_instant(t["deleted_at"]), canonical_sha256(t)),\n',
+                '            key=lambda t: (t["deleted_at"], canonical_sha256(t)),\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_07_tombstone_dedupe_instant_tiebreak_and_union",
+        ],
+    },
+    {
+        "name": "verifier-receipt-tombstone-digest-pattern-unchecked",
+        # deletion-receipt.v0: receipt.tombstone_digest hex64 pattern is the
+        # DERIVED leg of R-02 (the preimage/mirror leg is A-49 OPEN skip).
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '        if not _is_str(rcpt.get("tombstone_digest")) or not HEX64_RE.match(rcpt["tombstone_digest"]):\n',
+                '        if False and (not _is_str(rcpt.get("tombstone_digest")) or not HEX64_RE.match(rcpt["tombstone_digest"])):\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_09_receipt_tombstone_and_inventory_digest_gates",
+        ],
+    },
+    {
+        "name": "verifier-inventory-digest-unchecked",
+        # SPEC 1.2.4: inventory_digest binds the sorted bundle_set.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '            elif inv.get("inventory_digest") != canonical_sha256(bs):\n',
+                '            elif False and inv.get("inventory_digest") != canonical_sha256(bs):\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_09_receipt_tombstone_and_inventory_digest_gates",
+        ],
+    },
+    {
+        "name": "verifier-pack-digest-drops-source-root",
+        # SPEC 2 audit-7: pack_digest must bind source_root + sorted digests.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '        expected_pack_digest = canonical_sha256({\n'
+                '            "source_root": pack.get("source_root"),\n'
+                '            "tombstone_digests": sorted(digests) if isinstance(digests, list) else [],\n'
+                '        })\n',
+                '        expected_pack_digest = canonical_sha256({\n'
+                '            "tombstone_digests": sorted(digests) if isinstance(digests, list) else [],\n'
+                '        })\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_11_propagation_pack_binds_source_root_and_ack",
+        ],
+    },
+    {
+        "name": "verifier-ed25519-scalar-check-off",
+        # RFC 8032 5.1.7 step 1: S must be < L (malleability gate).
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                "    if scalar_s >= _L:\n",
+                "    if False and scalar_s >= _L:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_03_ed25519_rfc8032_kat_and_malleability_rejected",
+        ],
+    },
+    {
+        "name": "verifier-consent-secret-exportable-allowed",
+        # SPEC 1.3 + A-31: secret must not combine with exportable=true.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                '            if prov.get("sensitivity") == "secret" and consent.get("exportable") is True:\n',
+                '            if prov.get("sensitivity") == "secret" and consent.get("exportable") is False:\n',
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_06_k2_negative_fixtures_interface_consistency",
+        ],
+    },
+    {
+        "name": "verifier-supersession-broken-link-accepted",
+        # SPEC 1.2.2: supersedes must point to a real matching receipt digest.
+        "patches": [
+            (
+                "starter_kit/reference_verifier.py",
+                "            if sup not in by_digest:\n",
+                "            if False and sup not in by_digest:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_reference_verifier.py::test_rv_10_receipt_supersession_chain_and_under_report",
+        ],
+    },
 ]
 
 

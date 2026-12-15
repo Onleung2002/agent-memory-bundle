@@ -107,3 +107,65 @@ from SPEC.md + scenarios + schemas/*.json + the K1 brief only.
   `# TODO: id format unpinned.` in the code. This choice is demo-local
   and does NOT constitute a cross-implementation norm; pinning the
   receipt-id format is deferred to R3 alongside A-47.
+- **f15（kit semver bump vs hardcoded 0.1.0 pins outside K3 scope，K3
+  round 2026-12-14）**: the K3 brief requires a kit semver bump in
+  `KIT_MANIFEST.json` / `build_manifest.py` (additive K3 files ->
+  minor bump `0.1.0` -> `0.2.0` per PROTOCOL.md §7), while also
+  restricting edits to the K3 file list ("other files zero diff").
+  However `starter_kit/run_selfcheck.py:51` (`KIT_VERSION = "0.1.0"`,
+  enforced at lines 311-317) and
+  `tests/test_starter_kit.py:374` (`assert manifest["kit_version"] ==
+  "0.1.0"`) hardcode `0.1.0`. Bumping `build_manifest.py` to `0.2.0`
+  and regenerating the manifest therefore turns those runner self-check
+  paths red until the controller updates those two out-of-scope pins
+  (and any `kit_version` literal in docs/baselines). Done instead:
+  bumped `build_manifest.py` to `0.2.0`, regenerated the manifest
+  mechanically, added `artifacts` SHA-256 pins for
+  `README.md` / `reference_verifier.py` / `verifier_checks_catalog.md`,
+  and left `run_selfcheck.py` + `test_starter_kit.py` untouched per the
+  file-scope rule; `test_rv_06` exercises the K1 baseline engine on a
+  temp kit copy without `KIT_MANIFEST.json` so the baseline logic stays
+  covered.
+- **f16（unsigned demo placeholder vs SPEC 1.2.6 keypoint gate，K3
+  round）**: `reference_store.py` emits all-zero `attestation_sig` and
+  all-zero `attestation_pubkey` (f10). The verifier implements RFC 8032
+  verification plus SPEC §1.2.6 keypoint validation, so the K2 demo
+  state fails `L-02` ("small-order or identity ed25519 public key
+  rejected") while passing every other executed check (21 pass / 1 fail
+  / 20 skip). A placeholder is not a valid L4 signature, so `L-02` is
+  NOT downgraded to skip; the clean-sample test builds and signs a real
+  RFC 8032 receipt/pack instead. Envelope `integrity.digest` and
+  `key_id` encoding remain `NOT DERIVED (A-47 OPEN)` skips.
+  **Erratum (2026-12-14 micro-fix)**: the original entry misreported the
+  roll-up as `21 pass / 1 fail / 20 skip`; the pre-fix K2 demo run was
+  `22 pass / 1 fail / 19 skip`. After the A-49 downgrade moved `R-02`
+  from pass to skip (the demo carries no pack, so `P-02` was already a
+  no-pack skip), the post-fix K2 demo roll-up is `21 pass / 1 fail /
+  20 skip`.
+- **f17（NEG-DIGEST-03 vs A-47 OPEN，K3 round）**: K2 fixture
+  `NEG-DIGEST-03` expects a 1-byte edit to `receipt.reason` to fail
+  envelope `integrity.digest` (`verify_receipt_digest`), but A-47
+  explicitly leaves whether `integrity.digest` hashes `{"receipt": ...}`
+  or the inner `receipt` undecided. Per the K3 brief, the verifier must
+  not embed an undecided reading: `R-08` (and `P-05`) is reported as
+  `NOT DERIVED (A-47 OPEN)` skip. On a signed receipt the tamper is
+  still rejected by `L-02` (the ed25519 signature covers
+  `{integrity, receipt}`); on an unsigned placeholder receipt no digest
+  check fires. This is the exact K2xK3 interface gap caused by A-47,
+  reported openly rather than silently picking `reading_a`. The same
+  gap on the unsigned ack envelope is filed as **A-48** (`ACK-02` skip).
+- **f18（load/import output context needed for full §1.2 projection，
+  K3 round）**: static manifests alone may legitimately carry both a
+  tombstone and a record for the same id (f12 control: accepted at
+  ingest, filtered at load). Full projection checks (`T-05`/`T-06`
+  loaded-output exclusion, `C-04` truncated re-digest accounting,
+  `W-03` post-import store-side removal) therefore evaluate whenever a
+  `store`, `post_state`, or `load_result` artifact is supplied, and
+  otherwise report what context was absent. Runtime-only clauses
+  (§1.2.3 flock serialization, §1.2.5 recovery scan error split,
+  §1.2.6 key-loss/rotation lifecycle, §1.2.8 pending retry queue) and
+  L3 derived-artifact erasure (no v0.1 proof schema;
+  `derived_artifacts_verified` is const false) are likewise reported as
+  NOT DERIVED skips, giving 14 skips out of 42 catalog checks. (Updated
+  2026-12-14 micro-fix: 16 skips out of 42 on the clean signed sample
+  after `R-02`/`P-02` preimage legs became `A-49 OPEN` skips; see f16.)

@@ -48,7 +48,7 @@ DEFAULT_BASELINE = KIT_ROOT / "EXPECTED_FAILURES.json"
 DEMO_ADAPTER = KIT_ROOT / "adapter_demo.py"
 
 CORE_API = ("load", "import_bundle", "canonical_bytes", "canonical_sha256")
-KIT_VERSION = "0.1.0"
+KIT_VERSION = "0.2.0"
 SELF_CHECK_LABEL = "self-check (with declared known-failures)"
 HONESTY_NOTE = (
     "starter kit self-check is a self-declaration tool, not a conformance "
