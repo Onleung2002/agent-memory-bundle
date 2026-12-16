@@ -224,7 +224,7 @@ Chain 驗證沿用 SPEC §1.2.2：向 origin 方向逐跳核對存在性同 dige
 
 ### 4.4 Digest preimages、`key_id` 編碼同 mirror 一致性（對應 §5 A-47 / A-48 / A-49）
 
-SPEC §1.2.6 同 `starter_kit/PROTOCOL.md` §4.1/§4.3 已釘 `attestation_sig` preimage（去掉 sig 欄位嘅 canonical `{integrity, receipt}` / `{integrity, pack}`）同 `pack_digest` preimage（`{"source_root", "tombstone_digests"}`，SPEC §2 audit-7 註記），但以下四項喺 `a5baf0b` 仍未明文化。PROPOSED 統一候選措辭（逐條裁決見 §5）：
+SPEC §1.2.6 同 `starter_kit/PROTOCOL.md` §4.1/§4.3 已釘 `attestation_sig` preimage（去掉 sig 欄位嘅 canonical `{integrity, receipt}` / `{integrity, pack}`）同 `pack_digest` preimage（`{"source_root", "tombstone_digests"}`，SPEC §2 audit-7 註記），但以下四項喺 `a5baf0b` 仍未明文化。PROPOSED 候選措辭——**第 1、2 項（A-47 envelope digest / `key_id`）讀法留白待 maintainer 裁決，以下措辭係候選 option（甲）「照現狀釘」嘅措辭，唔係建議釘法**（逐條處置見 §5）：
 
 1. **Envelope `integrity.digest`（A-47 / A-48）**：receipt、pack、ack 嘅 `integrity.digest` 一律 = **內層 body 嘅 canonical SHA-256**，即 `canonical_sha256(receipt)`、`canonical_sha256(pack)`、`canonical_sha256(ack)`（不含 `integrity` 同 `attestation_sig`）。現行 `mbcp`（`mbcp/deletion.py:481`、`mbcp/propagation.py:233,366,453,468`）正係咁計；若改為外層 wrapper `{"receipt": ...}` 會令既有 receipt digest 同 `anchor/` 錨定失效。
 2. **`key_id` 指紋輸入（A-47）**：`key_id = SHA-256(raw 32-byte attestation_pubkey bytes)[:16]`（小寫 hex），對應 `mbcp/attestation.py:154-159` `key_id_for_pubkey`；唔係對 64-char hex 字串做 hash。
@@ -295,9 +295,9 @@ SPEC §1.2.6 同 `starter_kit/PROTOCOL.md` §4.1/§4.3 已釘 `attestation_sig` 
 ### A-47 — receipt / pack envelope `integrity.digest` preimage 同 `key_id` 指紋輸入編碼
 
 - **現狀**：OPEN，origin K2 friction f11（sim 之後先開條目，sim 無採用讀法；PROTOCOL.md §4.1/§4.3 未 pin 呢兩項）。reading_a = envelope digest 計 `canonical_sha256({"receipt": ...})` / `canonical_sha256({"pack": ...})` + `key_id` 對 raw 32-byte pubkey bytes 做 `SHA-256[:16]`；reading_b = envelope digest 直計內層 body + `key_id` 對 64-char lowercase hex 字串做 hash。K2 demo 同 K3 test fixture `_sign_envelope` 暫採 reading_a 並標 TODO（BACKLOG F-A10）。**但 `mbcp` 現行實作係混合**：envelope digest 用內層 body（`deletion.py:481`、`propagation.py:233,366`，同 reading_b 嘅 digest 腿一致），而 `key_id_for_pubkey` 對 raw 32-byte pubkey bytes 做 hash（`attestation.py:154-159`，同 reading_a 嘅 key_id 腿一致）；`anchor/` 亦以 receipt canonical digest 為錨。K3 R-08 / L-03 / P-05 全部 skip。
-- **建議釘邊個讀法（PROPOSED）**：**採同 `mbcp` 現狀一致嘅組合——envelope `integrity.digest` 採 reading_b（`canonical_sha256(receipt)` / `canonical_sha256(pack)`），`key_id` 採 reading_a（raw 32-byte pubkey bytes）**（見 §4.4）。若 maintainer 想要外層 wrapper 完全對稱（digest 腿改 reading_a），須知悉屬 breaking change：既有 receipts/packs/`anchor/` 錨定全部要重簽重錨。
+- **建議釘邊個讀法（PROPOSED；maintainer 指示 2026-12-16 後留白）**：**留白——讀法由 maintainer 喺 Phase 2 裁決**。Hybrid reality（見本條「現狀」節）作為 Decision table 本條嘅 evidence 並列：`mbcp` 實做＝內層 body digest＋raw pubkey `key_id`；K2 demo / K3 `_sign_envelope`＝wrapper 讀法＋raw；條文現文字＝兩項均未明文。候選 option（甲）「照 `mbcp` 現狀釘」——免 breaking migration；候選 option（乙）外層 wrapper 完全對稱（digest 腿改 reading_a）——屬 breaking change：既有 receipts/packs/`anchor/` 錨定全部要重簽重錨。
 - **理由**：簽名 preimage 同 envelope digest preimage 職責本來就唔同（前者綁 `{integrity, body}` 防竄改，後者做內容定址）；沿用內層 body digest 零遷移成本，`key_id` 對 raw bytes 做 hash 亦已經係 `mbcp` 同 `PROTOCOL.md` §4.1 嘅事實標準。
-- **對 SPEC 條文嘅具體措辭（PROPOSED wording，等 maintainer 裁決；SPEC §1.2.6）**：
+- **對 SPEC 條文嘅具體措辭（PROPOSED wording，等 maintainer 裁決；SPEC §1.2.6）**——以下為候選 option（甲）「照現狀釘」嘅措辭：
   > 「Receipt 同 propagation pack envelope 嘅 `integrity.digest` = `canonical_sha256(receipt)` / `canonical_sha256(pack)`（內層 body，不含 `integrity` 同 `attestation_sig`）。`key_id` = `SHA-256` 對 **raw 32-byte** `attestation_pubkey` 嘅輸出取首 16 位小寫 hex（唔係對 hex 字串做 hash）。」
 - **對 suite 嘅影響**：新增 known-vector unit/harness fixture（receipt + pack 各一，釘死 `integrity.digest` 同 `key_id` 確切 hex 值）；收口 K2 demo / K3 `_sign_envelope` 嘅 TODO 同 F-A10；K3 R-08 / L-03 / P-05 轉 DERIVED。Mutation 翻轉任一 preimage 必紅。
 - **等 maintainer 裁決。**
@@ -306,7 +306,7 @@ SPEC §1.2.6 同 `starter_kit/PROTOCOL.md` §4.1/§4.3 已釘 `attestation_sig` 
 
 - **現狀**：OPEN，origin K3 friction f17/f18（sim 之後先開條目，sim 無採用讀法；無 pin）。ack 結構係 `{"ack": ..., "integrity": ...}`（無簽名）。reading_a = `canonical_sha256({"ack": ...})`（外層 wrapper 對稱）；reading_b = `canonical_sha256(ack)`（直計內層 ack body）。`mbcp/propagation.py:453,468` 現行採 reading_b。K3 verifier ACK-02 標 `NOT DERIVED (A-48 OPEN)` skip。
 - **建議釘邊個讀法（PROPOSED）**：**採 reading_b（`canonical_sha256(ack)`）**（見 §4.4）。
-- **理由**：同 A-47 建議嘅統一規則一致（所有 envelope `integrity.digest` 都計內層 body），並同 `mbcp/propagation.py` 現有 ack 檔案相容，避免無謂嘅 ack digest 斷代。
+- **理由**：同 §4.4 候選統一規則（第 1 項）一致——注意 A-47 讀法留白待裁，本條候選措辭同 option（甲）相容——並同 `mbcp/propagation.py` 現有 ack 檔案相容，避免無謂嘅 ack digest 斷代。
 - **對 SPEC 條文嘅具體措辭（PROPOSED wording，等 maintainer 裁決；SPEC §1.2.7 / PROTOCOL.md §4.4）**：
   > 「Propagation ack envelope 嘅 `integrity.digest` = `canonical_sha256(ack)`（內層 ack body，不含 `integrity`）。Ack 仍然係 digest-chain-only unsigned artifact，唔構成獨立第三方簽名證據。」
 - **對 suite 嘅影響**：known-vector ack fixture 釘死 `integrity.digest`；K3 ACK-02 轉 DERIVED；mutation 改用 wrapper preimage 必紅。
@@ -342,7 +342,7 @@ SPEC §1.2.6 同 `starter_kit/PROTOCOL.md` §4.1/§4.3 已釘 `attestation_sig` 
 | 維度 | 路線 A：`mbcp/` 補 hardening 收斂返 SPEC | 路線 B：SPEC / RESULTS 誠實記錄 divergence |
 |---|---|---|
 | 做法 | 收緊 `attestation.py` / `_ed25519.py`：對 `R` 同 pubkey 做完整 canonical + small-order 拒收，並統一 cofactored 方程（或書面論證保留 cofactorless 嘅邊界）；同步修訂 raw-equation pin | 喺 SPEC §1.2.6 / RESULTS / PROTOCOL 明文寫：`_ed25519` 係內部未硬化 primitive，L4 合規靠 `attestation.py` gate；外部實作不得直接抄 `checkvalid` |
-| 成本 | 中：要改 crypto 相關模組 + 重跑 RFC 8032 §7.1 vectors、8 條長訊息 KAT、S<L malleability pins、全 suite + `prove_red`；要 Isaac 批准推翻 M4 Round B「vendored core 唔郁」嘅 minimal-diff 裁決 | 低：純 docs round，零 code churn，唔動測試計數 |
+| 成本 | 中：要改 crypto 相關模組 + 重跑 RFC 8032 §7.1 pure vectors（5 條）+ 3 條 cryptography 長訊息 KAT（合計 8 條 KAT vectors）+ S<L malleability pins、全 suite + `prove_red`；要 Isaac 批准推翻 M4 Round B「vendored core 唔郁」嘅 minimal-diff 裁決 | 低：純 docs round，零 code churn，唔動測試計數 |
 | 風險 | 實作/審查風險集中喺密碼學原語；若測試 re-pin 唔嚴謹會引入新盲區 | 殘留風險：生態長期存在兩套驗證嚴格度；第三方照 `_ed25519` 寫仍會同 K3 verifier L-02 撞車 |
 | 對 G1 外部實作嘅影響 | 一次過消滅分歧，外部照 SPEC 寫即同 reference verifier 對齊 | 外部實作者必須同時讀 SPEC + `_ed25519` docstring + attestation gate 先唔會踩坑 |
 
@@ -372,7 +372,7 @@ SPEC §1.2.6 同 `starter_kit/PROTOCOL.md` §4.1/§4.3 已釘 `attestation_sig` 
 | A-40 | Load path 缺 `bundle.id` / `mbcp_version` 報錯定容忍（`""` sort key）？ | 缺 `bundle.id` 報錯；缺 `mbcp_version` 容忍（分欄位） | SPEC §1.5 補邊界；新 `LOAD-15`/`LOAD-16`；K3 B-03 解 skip |
 | A-45 | 維持二元 pass/fail，定引入缺失證據第三態 `unobservable`？ | Property 層採 ACB 五態 + `cause`（`not-exercised`/`void` 永不當 pass）；`load()`/runner 維持二元 | §2.3 新條文；harness property fixture；唔破壞 30 scenarios |
 | A-46 | `consent.retention` 係純標註，定 R3 定格式同過期裁決？ | 新 `retention_window` 承載機讀期限；UMP `consent.retention` 保持不透明標註，唔加 `expires_at` | SPEC §1.3 + §3.1；manifest schema 擴展；K3 W-06 重定範圍 |
-| A-47 | Receipt/pack envelope digest 計 wrapper 定內層 body？`key_id` 計 raw pubkey 定 hex 字串？ | Envelope digest 計內層 body（reading_b）；`key_id` 計 raw 32-byte pubkey（reading_a） | SPEC §1.2.6 + PROTOCOL §4.1/§4.3；同現行 `mbcp`/`anchor/` 相容；K3 R-08/L-03/P-05 解 skip |
+| A-47 | Receipt/pack envelope digest 計 wrapper 定內層 body？`key_id` 計 raw pubkey 定 hex 字串？ | **留白待裁**——hybrid reality 三現狀並列做 evidence（mbcp 實做＝內層 body digest＋raw pubkey；K2/K3 demo＝wrapper＋raw；條文＝未明文）；「照現狀釘」係 candidate option | SPEC §1.2.6 + PROTOCOL §4.1/§4.3；揀 wrapper 對稱 = breaking migration（重簽重錨）；K3 R-08/L-03/P-05 解 skip |
 | A-48 | Unsigned ack envelope digest 計 `{"ack": ...}` 定 `ack`？ | 計內層 `ack`（reading_b） | SPEC §1.2.7 / PROTOCOL §4.4；K3 ACK-02 解 skip |
 | A-49 | `tombstone_digest` / pack digest list 只驗 hex64，定驗 canonical preimage + mirror 一致？ | 驗 canonical preimage + exact mirror（reading_a） | SPEC §1.2.6；回應 M2#3 格式層；K3 R-02/P-02 解 skip；保留 M3#3 上限 |
 | F-A11（§6） | `mbcp` 補 hardening 收斂 SPEC，定 SPEC/RESULTS 記 divergence？ | 優先 R3 scoped 路線 A（對齊 `R` 檢查同 §5.1.7）；排期唔夠即行路線 B 披露 | 若行 A：動 `_ed25519`/`attestation` + re-pin raw-layer test + 全 mutation 驗證 |
@@ -492,5 +492,5 @@ SPEC §1.2.6 同 `starter_kit/PROTOCOL.md` §4.1/§4.3 已釘 `attestation_sig` 
 4. **SPEC §1.2 write-boundary 措辭（第 42 行）**：`a5baf0b` 字面仍寫 `(id, integrity.digest)` pair 拒收；A-37 已 PINNED 為 id-level（DEL-09），屬 H4 已知 spec-lag。
 5. **`schemas/deletion-receipt.v0.json` `level` 欄位（第 45–47 行）**：研究 note §0 稱 `level` 為 `(const "L1")`；schema 實際用 `"enum": ["L1"]`（效果等同 const，但嚴格 JSON Schema 關鍵字係 `enum`）。L2–L4 receipt shape 仍未定義。
 6. **研究 note §0 / §1.6 引用 BACKLOG M1 #1 嘅時態**：note 將「`lifecycle:"deleted"` 缺 id-wide 語意（RFC path）」列為 known internal gap / pre-pin；喺 `a5baf0b`，SPEC §1.2（第 38、43 行）已收緊為 id-wide 刪除訊號，且必須通過 integrity digest 驗證先產生訊號。本稿 §1.2 已按 HEAD 現狀陳述。
-7. **研究 note Appendix A 缺 10 個正文引用 ID**：note 正文引用嘅 S34、S35、S36、S63、S64、S65、S69、S71、S72、S78 未出現喺佢自己嘅 curated Appendix A（63 行）。本 RFC 附錄 A 照原表錄入、**無自行加新 [S#]**；凡涉及上述來源嘅限制（如 §8.1 第 4、10 項、§8.2 第 13 項），改用文字註明 ledger ID，避免產生無附錄對照嘅 `[S#]` 引用。
+7. **研究 note Appendix A 原缺 15 個正文引用 ID（2026-12-16 勘誤擴充）**：note 正文引用而 curated Appendix A（63 行）未收錄嘅 ID 實為 15 個——S34、S35、S36、S63、S64、S65、S66、S68、S69、S70、S71、S72、S75、S77、S78（verifier A 指出本稿初版漏報 S66 / S68 / S70 / S75 / S77 五個）。本 RFC 附錄 A 照原表錄入、**無自行加新 [S#]**；凡涉及上述來源嘅限制（如 §8.1 第 4、10 項、§8.2 第 13 項），改用文字註明 ledger ID，避免產生無附錄對照嘅 `[S#]` 引用。**更新**：research line 已於 2026-12-16 補齊 note Appendix A supplement（15/15 齊，grounding status 不變）；本稿附錄 A 仍照 `b29395a` 當時舊版 63 行表錄入。
 8. **NIST Appendix C 欄位命名**：研究 note R3-C1.1 嘅原欄位名（`certi`+`ficate_ref`）含 GOVERNANCE 禁詞根；本稿 §2.2 提議改名 `sanitization_record_ref`，等 maintainer 裁決。
