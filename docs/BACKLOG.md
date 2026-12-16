@@ -217,3 +217,20 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 ## G0 disposition（2026-12-01，Isaac 裁決）
 - **G0 = miss**（唔係延期、唔係達成）：2026-11-30 死線過，帳目 0/2——James He 11-19 明確婉拒（bandwidth）；後備 outreach（Dragoš / Blanchard / Zhao）零發出；Wright / Dragoš / Blanchard 首輪三信（11-14）零回覆。責任記錄：outreach 節奏唔夠快，唔搵藉口。
 - **處置 (a) 降格**：接受 single-maintainer-period 延長（GOVERNANCE.md 現有單人期例外條款，條款文字零改動、狀態記錄已入 GOVERNANCE）；co-maintainer 線正式停止追蹤、唔設新死線；資源全數轉 **G1**（兩個外部獨立實作，2027-01-31）。
+
+
+## R3 RFC Phase 1 verify 節（2026-12-16，worker b29395a + controller micro-commit，verifier=GLM A，verdict PASS-WITH-FINDINGS）
+
+- **交付**：`docs/RFC_erasure_semantics.md`（496 行 draft：§1–§8 + Decision table 10 行 + Appendix A/B；erasure_class + ACB 五態 verdict / v1 retention_window / actors + journal_pos / A-34/35/40/45/46/47/48/49 disposition 提案 / F-A11 兩路對比 / M-1 optional）。Phase 1 docs-only：SPEC/schemas/mbcp/starter_kit/tests 零改動。Suite 498 = 468u+30sc 綠（worker 實跑；verifier 未重跑，docs-only）。
+- **Verifier A**（GLM，read-only）：四大審計面全 PASS——citation（49 個 bracket [S#] 零 dangling、Appendix A 對 note byte-identical）、SPEC 錨點（drift #1–#6 逐項證實無誤報）、偷加裁決（PROPOSED 紀律完整）、禁詞（恰好 2 hits 全 Appendix A verbatim 來源標題：S55 / S59）。A-47 hybrid 現狀經獨立 code 核實屬實（`deletion.py` 內層 body + `attestation.py:154-159` raw bytes）。
+- **Findings**：F-1 MINOR（Appendix B item 7 漏報 5 個未收錄 ID：S66/68/70/75/77——實為 15 個）+ F-2 MINOR（§6.2「8 條長訊息 KAT」失真：實況 5 條 §7.1 pure + 3 條 long-message = 合計 8）——**兩項均 controller 已獨立重現並已入 micro-commit 修正**；F-3–F-8 六條 INFO 如下，**唔改 draft**（照 F-A4 款）：
+  - **F-3（INFO）**：draft:84/197「SPEC §1.2.6（receipt `limitations` 同簽名範圍）」anchor 部分失準——`limitations` 出處係 `schemas/deletion-receipt.v0.json` required 欄位 + `RFC_L2_REISSUANCE_L4.md` §6，唔係 §1.2.6（該節只講簽名範圍/key 管理/out-of-band anchor）。
+  - **F-4（INFO）**：draft:39 [S59]（Inspeximus）掛喺 MBCP `anchor/` TSA 工具句子尾有誤導——note 用 S59 做 D2 先例（inspeximus receipts + `--expected-anchor`），anchor/ 工具由 BACKLOG RFC-A 節 grounding；§4.3:219 用法先準確。
+  - **F-5（INFO）**：§8.2 item 14 兩處 citation 替換偏離 note 原引——「agmi drafts 2026-12」note 原引 [S65, S66]，draft 改引 [S13]（README 層，grounding 強度降）；「CG charter 2026-07-25」note 原引 [S61]，draft 加插 [S8]（SAIHM draft 本身唔 grounding charter）。
+  - **F-6（INFO）**：§2/§3/§4 四項 drafting gloss（evidence_grade 強弱排序解讀 / load-warn 不改 record 去留 /「MUST 有且只有一個 executor」收緊 / `superseded_by` chain-walk 推導）——全部喺 PROPOSED 範圍，maintainer 裁決時知悉係 worker 加嘅細節。
+  - **F-7（INFO）**：draft 內 code line 引用有 ±1–6 行漂移（`deletion.py:481` 實際 ~487 等），實質全對。
+  - **F-8（INFO）**：研究 note 自身 Appendix A 尾註（note:385）與其 63 行表自相矛盾——來源缺陷非 draft 缺陷；draft 照錄表格冇抄尾註，處理正確。**research line 已於 2026-12-16 補 Appendix A supplement（15 個正文引用 ID 全齊）**。
+- **Isaac 裁示（2026-12-16，全部已執行）**：① worker pushback #1 成立——note Appendix A 漏列係 research line 錯（ledger 本身 87 entries 齊），worker 守紀律冇代補屬正確；② A-47 draft 唔照 `mbcp` 現狀釘——hybrid reality 三現狀並列（mbcp 實做 / K2+K3 demo / 條文現文字）落 Decision table evidence 欄，建議讀法留白，「照現狀釘免 breaking migration」降做 candidate option，釘法留 Phase 2 maintainer 裁決（micro-commit E3/E4/E5/E6/E7 落地）；③ verbatim quote 照錄豁免接納（quote 唔係 claim）；NIST `certificate_ref` → `sanitization_record_ref` 改名記 bridge（worker 主動處置正確，等 maintainer 裁決確認）。
+- **Controller 親核**：禁詞 grep 親跑（2 hits verbatim）、SPEC 錨點抽查（§1.2.2/§1.2.6/tolerant reader 對 HEAD 在場）、F-1/F-2 重現（未收錄 ID 集實算 = 15；`test_ed25519.py` 8 tests 印證 F-2 措辭）、commit stat 1 檔 docs-only。
+- **Phase 2（等 maintainer）**：Decision table 10 行（A-34/35/40/45/46/47/48/49 + F-A11 路線 A/B + M-1）由 Isaac 出卷裁決；裁決後 SPEC 修訂 + worker round（mbcp + tests + fixtures + prove_red 新 cases）→ K4 對照 round。
+- **Verifier 唔肯定位（如實記錄）**：evidence_grade 強弱排序方向未對 ACB 一手來源核實（[S5] CG mail）；Appendix A 各 URL live 內容未獨立重抓（以 note 為中繼）；suite 498 綠採 worker 申報未重跑；`derived_artifacts_verified` const-false 以旁證確認未逐字開 schema。
