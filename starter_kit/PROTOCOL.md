@@ -128,7 +128,10 @@ required = `["receipt", "integrity", "attestation_sig"]`.
   the `attestation_sig` field (SPEC §1.2.6).
 - `integrity`: object, `additionalProperties: false`, required =
   `["algo", "digest"]`; `algo`: const `"sha256"`; `digest`: string,
-  pattern `^[0-9a-f]{64}$`.
+  pattern `^[0-9a-f]{64}$` — **preimage pinned (A-47, Isaac ruling
+  2026-12-16)**: `canonical_sha256(receipt)` over the INNER `receipt`
+  body only (excluding `integrity` and `attestation_sig`), NOT the
+  outer `{"receipt": ...}` wrapper.
 - `receipt`: object, `additionalProperties: false`, required =
   `["id", "spec_version", "level", "issued_at", "bundle_id",
   "target_id", "reason", "tombstone", "tombstone_digest",
@@ -140,10 +143,14 @@ required = `["receipt", "integrity", "attestation_sig"]`.
   - `level`: enum `["L1"]`
   - `issued_at`: string, format date-time
   - `bundle_id`: string, minLength 1
-  - `target_id`: string, minLength 1
-  - `reason`: string
+  - `target_id`: string, minLength 1 — MUST exactly mirror
+    `receipt.tombstone.target_id` (A-49)
+  - `reason`: string — MUST exactly mirror `receipt.tombstone.reason` (A-49)
   - `tombstone`: the tombstone object of §4.2
-  - `tombstone_digest`: string, pattern `^[0-9a-f]{64}$`
+  - `tombstone_digest`: string, pattern `^[0-9a-f]{64}$` — **preimage
+    pinned (A-49, Isaac ruling 2026-12-16)**:
+    `canonical_sha256(receipt.tombstone)` over the embedded full
+    tombstone dict
   - `removed_records`: array of objects, `additionalProperties: false`,
     required `["id", "digest"]`; `id`: string minLength 1; `digest`:
     string, pattern `^[0-9a-f]{64}$`
@@ -153,16 +160,26 @@ required = `["receipt", "integrity", "attestation_sig"]`.
     `^[0-9a-f]{64}$` — the sorted list of ALL bundle ids in the service
     root immediately before the deletion and the canonical SHA-256 of
     that sorted list (SPEC §1.2.4)
-  - `derived_artifacts`: array of strings
+  - `derived_artifacts`: array of strings — MUST exactly mirror
+    `receipt.tombstone.derived_artifacts` (A-49)
   - `derived_artifacts_verified`: const `false` (L1 cannot prove L3)
   - `propagation`: object, `additionalProperties: false`, required =
     `["propagated_to"]`; `propagated_to`: array of strings
-  - `key_id`: string, pattern `^[0-9a-f]{16}$` — SHA-256[:16]
-    fingerprint of `attestation_pubkey`
+  - `key_id`: string, pattern `^[0-9a-f]{16}$` — **pinned (A-47, Isaac
+    ruling 2026-12-16)**: first 16 lowercase hex chars of SHA-256 over
+    the raw 32-byte `attestation_pubkey` bytes (NOT the 64-char hex
+    string)
   - `attestation_pubkey`: string, pattern `^[0-9a-f]{64}$`
   - `supersedes` (optional): string, pattern `^[0-9a-f]{64}$` — the
     `integrity.digest` of the superseded receipt (SPEC §1.2.2)
   - `limitations`: array of strings, minItems 1
+  - R3 additive optional fields (v0 schema optional; SPEC §1.2.9,
+    §1.2.11, §1.3.1): `erasure_class` (`logical_tombstone` |
+    `access_withdrawal` | `cryptographic_erasure` | `media_destruction`),
+    `erasure_preconditions` (object), `actors` (array of actor objects),
+    `change_reason` (`{code, text}`), `superseded_by` (`{target_id,
+    receipt_id}`), `journal_pos` (`{line, prev_digest, chain_digest}`),
+    `witness_refs` (array of `{type, ref}`), `schedule_digest` (hex64).
 
 ### 4.2 Tombstone record and journal form — schemas/tombstone.v0.json
 
@@ -173,6 +190,9 @@ Tombstone: `type: object`, `additionalProperties: false`, required =
 - `deleted_at`: string, format date-time
 - `reason`: string
 - `derived_artifacts`: array of strings
+- R3 additive optional fields (SPEC §1.2.9, §1.2.11): `erasure_class`,
+  `erasure_preconditions`, `actors`, `change_reason`, `journal_pos`,
+  `witness_refs` (same shapes and enums as §4.1).
 
 Journal form (stated by the K1 brief; the schema files pin the record
 shape only): the tombstone journal is `tombstones.jsonl` — append-only,
@@ -183,7 +203,9 @@ recovery events are recorded in `recovery.jsonl`.
 
 Envelope: `type: object`, `additionalProperties: false`, required =
 `["pack", "integrity", "attestation_sig"]`; `attestation_sig` and
-`integrity` as in §4.1.
+`integrity` as in §4.1, with envelope `integrity.digest` pinned (A-47)
+to `canonical_sha256(pack)` over the INNER `pack` body only (excluding
+`integrity` and `attestation_sig`), NOT the `{"pack": ...}` wrapper.
 
 - `pack`: object, `additionalProperties: false`, required =
   `["source_root", "issued_at", "tombstones", "tombstone_digests",
@@ -191,24 +213,33 @@ Envelope: `type: object`, `additionalProperties: false`, required =
   - `source_root`: string, minLength 1
   - `issued_at`: string, format date-time
   - `tombstones`: array of tombstone objects (§4.2)
-  - `tombstone_digests`: array of strings, pattern `^[0-9a-f]{64}$`
+  - `tombstone_digests`: array of strings, pattern `^[0-9a-f]{64}$` —
+    **pinned (A-49)**: MUST itself be the sorted list of
+    `canonical_sha256(tombstone)` for each item in `pack.tombstones`
   - `pack_digest`: string, pattern `^[0-9a-f]{64}$` — canonical
     SHA-256 of `{"source_root": "...", "tombstone_digests": [<sorted
     digests>]}`: the digest binds the source root AND the tombstone set
     (SPEC §2 audit-7 tightening), so the same tombstone set from
     different roots yields different packs and different ack paths
-  - `key_id`: string, pattern `^[0-9a-f]{16}$`
+  - `key_id`: string, pattern `^[0-9a-f]{16}$` — raw 32-byte
+    `attestation_pubkey` SHA-256[:16] lowercase hex (A-47, as in §4.1)
   - `attestation_pubkey`: string, pattern `^[0-9a-f]{64}$`
   - `attestation`: object, `additionalProperties: false`, required =
     `["source_root", "pack_digest", "issued_at"]` (`source_root`:
     string minLength 1; `pack_digest`: hex64; `issued_at`: date-time)
+  - `erasure_class` (optional): same enum as §4.1 (SPEC §1.2.9)
 
 ### 4.4 Propagation ack — schemas/propagation-ack.v0.json (mentioned)
 
 The ack schema exists alongside the pack schema. Envelope required =
 `["ack", "integrity"]`; `ack` required = `["for_source_root",
 "pack_digest", "imported_tombstone_digests", "imported_at",
-"limitations"]`. Digest-chain integrity only.
+"limitations"]`. Digest-chain integrity only. **Envelope
+`integrity.digest` preimage pinned (A-48, Isaac ruling 2026-12-16)**:
+`canonical_sha256(ack)` over the INNER `ack` body only (excluding
+`integrity`), NOT the `{"ack": ...}` wrapper. The ack remains an
+unsigned digest-chain-only artifact, not independent third-party
+signed evidence (SPEC §1.2.7).
 
 ## 5. Pinned ambiguity readings (K1)
 

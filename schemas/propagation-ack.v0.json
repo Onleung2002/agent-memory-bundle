@@ -51,7 +51,11 @@
       "additionalProperties": false,
       "properties": {
         "algo": {"const": "sha256"},
-        "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Canonical SHA-256 of the inner ack body: canonical_sha256(ack), excluding integrity. Unsigned digest-chain-only artifact (SPEC 1.2.7, A-48 PINNED 2026-12-16)."
+        }
       }
     }
   }
