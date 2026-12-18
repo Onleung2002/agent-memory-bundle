@@ -190,7 +190,7 @@ L1 receipt 係 immutable artifact——`recover()` 移除咗 receipt 未報告�
 >
 > **Record-level supersession**：更正語意 = 新 record + 舊 record tombstone，舊值以自身 digest 保持可定址（無靜默覆寫）。Receipt 層 `supersedes`（hex64，§1.2.2）維持不變；可選 `superseded_by: {target_id: <string>, receipt_id: <hex64>}` 係向後指針（由 chain walk 推導或明記）。Chain 驗證沿用 §1.2.2：向 origin 方向逐跳核對存在性同 digest；斷鏈 → `ok:false`（fail-closed），歷史 receipt 保持 immutable。
 >
-> **第三方 replay（`journal_pos` / `witness_refs`）**：receipt 可帶 `journal_pos: {line: <int>, prev_digest: <hex64>, chain_digest: <hex64>}`，令第三方可以重放 `tombstones.jsonl` 對帳順序、偵測回滾（絕對時間仍以 RFC 3161 TSA token 為外部時鐘錨）；並可帶 `witness_refs: [{type: rfc3161_tsa | registry_record | public_erasure_list, ref: <string>}]`（`public_erasure_list` 係部署選擇，非 v1 強制）。**Rollback rejection**：load / verify path 若發現 tombstone set 未能通過 monotonic replay（`journal_pos` 缺號或 `chain_digest` 不符），相關 property 裁決 MUST 記為 `void`（§1.2.10），MUST NOT 記為 `pass`。
+> **第三方 replay（`journal_pos` / `witness_refs`）**：tombstone/receipt 可帶 `journal_pos: {line: <int>, prev_digest: <hex64>, chain_digest: <hex64>}`，令第三方可以重放 `tombstones.jsonl` 對帳順序、偵測回滾（絕對時間仍以 RFC 3161 TSA token 為外部時鐘錨）；並可帶 `witness_refs: [{type: rfc3161_tsa | registry_record | public_erasure_list, ref: <string>}]`（`public_erasure_list` 係部署選擇，非 v1 強制）。**Rollback rejection**：load / verify path 若發現 tombstone set 未能通過 monotonic replay（`journal_pos` 缺號或 `chain_digest` 不符），相關 property 裁決 MUST 記為 `void`（§1.2.10），MUST NOT 記為 `pass`。
 
 ### 1.3 consent 繼承（UMP）+ 跨 profile 一致
 UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：consent 違反 = conformance fail（唔係 warning）。
