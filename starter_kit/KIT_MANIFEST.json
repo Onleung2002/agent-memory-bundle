@@ -2,13 +2,13 @@
   "kit": "mbcp-starter-kit",
   "kit_version": "0.2.0",
   "spec_version": "0.1",
-  "spec_commit": "fa0894e675d38249967e65a8c960b8f27e455612",
+  "spec_commit": "471b7f8edc69645df1b20737213e28a4a2256ff0",
   "tier": "core",
   "protocol": {
     "name": "mbcp-starter-kit-subprocess-json",
     "version": "0.1",
     "defined_in": "starter_kit/PROTOCOL.md",
-    "protocol_md_sha256": "e19d7b39a51c00679cc5a0f77055bae7ec6da7501c352d14697eb00bde22033c"
+    "protocol_md_sha256": "ea0ccd927150b4f59fd23eb087eea04716949e0cbe71755470b6cac48e59e3ab"
   },
   "artifacts": {
     "algorithm": "sha256",
