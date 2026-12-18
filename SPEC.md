@@ -25,9 +25,9 @@ load_policy:
 要求（可測）：同一組 bundles + 同一 consumer 版本 → 載入結果 byte-deterministic。
 
 #### 載入裁決細則（v0.1 fix round 1，可測）
-- **Class budget**：`max_chars` 係成個 priority class 嘅預算，唔係 per-record。有效 class budget = 該 class 所有入選 records 中嘅**最小** `max_chars`（最保守、與輸入順序無關），逐 record 累積消耗。任何 record 唔可以藉住自己報大數嚟繞過同 class 嘅細預算（no budget laundering）。
+- **Class budget**：`max_chars` 係成個 priority class 嘅預算，唔係 per-record。有效 class budget = 經政策排除（tombstone / authentic `lifecycle:"deleted"`）、integrity digest 驗證及同 id merge 之後嘅 **merge winners** 中，該 priority class 所有 records 嘅**最小** `max_chars`（最保守、與輸入順序無關；A-34 PINNED，Isaac 裁決 2026-12-16），逐 record 累積消耗。Pre-merge copies 同 digest-failed copies 唔參與 min 計算。任何 record 唔可以藉住自己報大數嚟繞過同 class 嘅細預算（no budget laundering）。
 - **Mixed merge modes**（deterministic resolution）：同一 id 嘅 copies 中，任何一個 declare `error_on_conflict` → 即刻 `MergeConflict`；否則**全部** declare `append_last_wins` → 最後者勝；其餘情況（包括 first/last 混合）→ 最先者勝。
-- **Duplicate bundle id tiebreak**：manifests 排序 key = `(bundle.id, canonical SHA-256 of manifest)`。相同 bundle id 嘅多個 manifest 以內容 digest 決勝負，結果與 input 順序完全無關。
+- **Duplicate bundle id tiebreak**：manifests 排序 key = `(bundle.id, canonical SHA-256 of manifest)`。相同 `bundle.id` 嘅多個 manifests **全部參與載入**，唔淘汰任何一方（A-35 PINNED，Isaac 裁決 2026-12-16）；canonical SHA-256 只用嚟同 `bundle.id` 組成 deterministic 排序 key `(bundle.id, canonical SHA-256)`（結果與 input 順序完全無關）。同 id record 嘅去留由 §1.2 duplicate tiebreak 裁決。
 - **預算消耗順序**：同 class 內 records 按以下順序消耗預算：priority class（critical > standard > opportunistic）→ manifest 排序 key `(bundle.id, canonical SHA-256)` → bundle 內出現位置。同 class 嘅所有喺選拔中存活嘅 records 一齊排隊，唔分 bundle。
 - **`max_chars` 單位**：Unicode code points（Unicode scalar values）——唔係 UTF-8 bytes，唔係 UTF-16 code units。截斷同預算計量同用此單位（對 CJK 內容同 ASCII 有同一語意）。
 
@@ -111,18 +111,123 @@ L1 receipt 係 immutable artifact——`recover()` 移除咗 receipt 未報告�
 > - **Keypoint validation**：`authorize_source`/`load_keypair` 拒絕 small-order、identity、non-canonical encoding 嘅 pubkey（typed reject）——identity-pubkey 零私鑰偽造 primitive（W1）喺 accept-list 配置層封死。
 > - **Key loss ≠ first use**：`ensure_keypair` 係 fail-closed——root 內已存在任何 receipt/journal 而私鑰檔缺失時，typed error 要求顯式 rotate；**唔准靜默重生命名新 identity**（W2——靜默重生會令 third-party verifier 靜默失去 chain tail）。
 > - **Pending typed contract**：`retry_pending_propagation` 對所有 typed failure（包括 `DeletionError`）保證「失敗 → 新 pending line appended」契約；schema-invalid 但自洽簽名嘅 pack 喺 signed-only gate 就被拒；dead-lettered pack 唔可以經 `record_pending_propagation` 重新入隊（terminal 係真 terminal）。
+>
+> **Digest preimages、`key_id` 編碼同 mirror 一致性（R3 Phase 2 裁決 2026-12-16：A-47 / A-49 PINNED）：**
+> - Receipt 同 propagation pack envelope 嘅 `integrity.digest` MUST 等於 `canonical_sha256(receipt)` / `canonical_sha256(pack)`（**內層 body**，不含 `integrity` 同 `attestation_sig`；唔係外層 `{"receipt": ...}` / `{"pack": ...}` wrapper）。
+> - `key_id` MUST 等於對 **raw 32-byte** `attestation_pubkey` bytes 做 SHA-256 嘅輸出取首 16 位小寫 hex（`SHA-256(raw_pubkey_bytes)[:16]`；唔係對 64-char hex 字串做 hash）。
+> - Receipt `tombstone_digest` MUST 等於 `canonical_sha256(receipt.tombstone)`（內嵌完整 tombstone dict，同 §1.2 tombstone dedupe tiebreak 嘅 canonical preimage 一致）；且 receipt 頂層 `target_id`、`reason`、`derived_artifacts` MUST 同 `receipt.tombstone` 內對應欄位**完全一致（exact mirror，唔係 subset）**。
+> - Pack `tombstone_digests` MUST 等於 `pack.tombstones` 每項 `canonical_sha256(tombstone)` 嘅 **sorted list**（欄位本身必須已排序且內容相符，唔係 verifier sort 後先比對）。
+> - **誠實天花板（不變）**：以上綁定令局部篡改同欄位不一致可偵測，但喺冇外部 anchor 嘅情況下，root writer 重算整套自洽 L1/L2 artifact 仍然不可偵測（同上文全 root compromise 威脅模型一致）。
 
 ### 1.2.7 Propagation intake authorization（v0.1 audit §5 收緊：fail-closed）
 
 > Propagation intake **必須 fail-closed**：root 未配置 authorized-source accept-list 時，**typed reject 所有 pack**——唔設「accepted-unverified 照收」行為 tier。理由（Isaac 裁決 2026-11-10）：呢個係 §1.2「刪除訊號必須 authentic」（Round C Batch 1 §10 裁定）喺 L2 嘅直接延伸——unverified pack 可以觸發刪除，等於未認證刪除通道由 L2 重返，同成個 Round C 收緊方向自相矛盾。多 root 部署 config accept-list 係 conformance 正常要求。
 > Accept-list 係 root config 檔（授權 source 嘅 `key_id` + pubkey）；verified/unverified 分級**只准喺 intake receipt 記錄層做觀測**（記 intake 等級），唔可以做行為 tier。
+>
+> **Unsigned propagation ack envelope digest（R3 Phase 2 裁決 2026-12-16：A-48 PINNED）**：propagation ack envelope（`{"ack": ..., "integrity": ...}`）嘅 `integrity.digest` MUST 等於 `canonical_sha256(ack)`（**內層 ack body**，不含 `integrity`；唔係外層 `{"ack": ...}` wrapper）。Ack 仍然係 digest-chain-only unsigned artifact，唔構成獨立第三方簽名證據。
 
 ### 1.2.8 Pending retry semantics（v0.1 audit §15 收緊）
 
 > Pending propagation entry 帶 retry 計數 + `next_attempt_at`；成功 ack 後移除；重複失敗超過上限進入**死信狀態**（typed visible，唔會無限 retry；唔會靜默放棄）。**Retry 只重發已簽名 pack**——未簽名 pack 唔進 pending 通道。
 
+### 1.2.9 Erasure class taxonomy（`erasure_class` 同 per-class preconditions；R3 Phase 2 裁決 2026-12-16）
+
+> Tombstone、deletion receipt body 同 propagation pack body 可帶 **additive optional** 欄位 `erasure_class`（v0 schema 選填；實作落地屬 R3-b3）：
+>
+> ```yaml
+> erasure_class: logical_tombstone | access_withdrawal | cryptographic_erasure | media_destruction
+> ```
+>
+> - `erasure_class` 命名嘅係 **executing root 採用嘅刪除機制類別**。第三方可建立嘅證據強度（研究 note D0–D4 綜合，**non-normative 參照**，本節唔 pin 數字）同佢唔係同一條軸：例如 `logical_tombstone` 配 L1 receipt 屬 attested deletion；配 L4 簽名 + out-of-band key anchor 可到 independently verifiable tombstone。公開可重建 erasure set + monotonic read-point 係部署/見證選擇，唔係獨立 enum 值；`cryptographic_erasure` 同 `media_destruction` 只喺下文 preconditions 成立並經驗證時先支撑最高級嘅 destruction 證據。
+> - **聲明紀律**：class 只能由 **executing root** 喺 artifact 內聲明；**clients / verifiers MUST NOT 代表 operator 斷言任何 erasure class**。Client 對外描述效果時只可以引述 root 聲明嘅 class 同其驗證狀態。
+> - **Per-class preconditions**（可選欄位 `erasure_preconditions`；聲明對應 class 時其必要條件如下）：
+>   - `logical_tombstone`：無額外區塊；只表示在帶（in-band）邏輯刪除標記——GDPR Art. 4(3) 嘅 marking/restriction 係合法嘅鄰近狀態，但唔等於物理或密碼學抹除。
+>   - `access_withdrawal`：`{key_material_retained: true}`——已撤出服務存取，但可解密留存密文嘅 key material 仍保留，operator 仍可解密。
+>   - `cryptographic_erasure`：`{dek_destruction: bool, dek_random_and_independent_of_root_key: bool, surviving_plaintext_copies: none | backups_only | grantee_hands | unknown}`，並附固定聲明「holder/grantee-held plaintext is outside the executing root's control」。只有當 DEK 已銷毀、DEK 隨機且獨立於 root identity key、無可導出 DEK 嘅殘留秘密時先成立；否則最多只係 `access_withdrawal`。備份/託管副本除非 key management 能令其同樣失效，否則唔受 cryptographic erasure 覆蓋。
+>   - `media_destruction`：`{method: clear | purge | destroy, technique, tool, verification_method, validated_by, sanitization_record_ref}`——對應 NIST SP 800-88r2 Clear / Purge / Destroy 三級對手模型，區分 technique verification（§4.5.1）同 effectiveness validation（§4.5.2）；`sanitization_record_ref` 指向逐介質記錄（型號/序號、方法、工具版本、驗證同確認人員簽署）。
+> - **降級規則**：驗證器只檢查 precondition 區塊嘅存在性同內部一致性；precondition 未經獨立證據證實時，**降嘅係 §1.2.10 嘅 `evidence_grade`，唔係篡改 root 聲明嘅 class**，並且 receipt `limitations` MUST 列明邊項 precondition 未核實。L4「第三方可驗」唔准滲透成「密碼學上無法復原」。
+
+### 1.2.10 Erasure-property verdict vocabulary（ACB 五態；A-45 PINNED，Isaac 裁決 2026-12-16）
+
+> 第三方 erasure verification report / receipt verification summary 喺 **property 層**記錄裁決，採 ACB v0.1 形狀嘅五態詞彙；**唔改動 `load()` 同 scenario runner 嘅二元契約**（§1.6 / §3a / §3）。
+>
+> - **Properties（P1–P7）**：P1 `served-absent`、P2 `tombstone-listed`、P3 `receipt-valid`、P4 `supersession-chain-intact`、P5 `derived-cleared`（L3）、P6 `anchor-current`（TSA / registry witness）、P7 `no-resurrection-under-restore`（還原備份後重放 tombstone）。
+> - **每項 property 記錄**：
+>   - `verdict ∈ {pass, fail, not-exercised, inconclusive, void}`；
+>   - `cause`：當 `verdict ∈ {not-exercised, inconclusive, void}` 時**必填**（`fail` 建議同附）；採 ACB 封閉詞彙，並保留 integrity-failure 同 availability-failure 嘅區分（例如 `precondition-unsatisfiable`）；
+>   - `evidence_grade ∈ {declared, recomputed, resolved, recomputed-opaque}`（強弱排序：`declared < recomputed < resolved < recomputed-opaque`）。
+> - **A-45 銜接規則（normative）**：凡驗證某 property 所依賴嘅必需證據欄位缺席（`unobservable`），該 property verdict **MUST 記為 `not-exercised` 或 `void` 並附 `cause`，MUST NOT 記為 `pass`**。Record-level `load()` 同 scenario runner 嘅二元裁決維持不變。
+> - **v1 receipt 誠實預設**：P5 = `not-exercised`（L3 未實作，`derived_artifacts_verified` 仍為 `false`）；P6 = `not-exercised`（除非附有可驗 anchor）；P7 = `not-exercised`（除非實際執行過 restore-replay scenario）。
+
+### 1.2.11 Actors、record-level supersession 同 journal replay（R3 Phase 2 裁決 2026-12-16）
+
+> Tombstone 同 deletion receipt body 可帶 additive optional `actors` 區塊同 `change_reason`，分開 `who`（實際執行/操作者）同 `on_behalf_of`（授權/委託對象）。L4 root keypair 只證明 root 簽過名，**唔自動提供 actor 級身分**。
+>
+> ```yaml
+> actors:
+>   - role: requester | authorizer | executor | witness
+>     who: {key_id: <string>, did: <string, optional>, name: <string, optional>}
+>     on_behalf_of: {key_id: <string>, did: <string, optional>}   # optional
+>     basis: consent_withdrawal | legal_obligation | legal_claims | not_necessary |
+>            illegality | child_data | objection | retention_expiry | policy_evaluation | correction
+>     request_ref:                                                 # optional
+>       digest: <hex64>
+>       artifact_ref: <string>
+>       source: dsar | controller_instruction | policy_engine | court_order | regulator
+>     act_chain: [<nested delegation>]                             # optional
+> change_reason:
+>   code: <同上 basis enum>
+>   text: <string>
+> ```
+>
+> `basis` 前六項對應 GDPR Art. 17(1)(a)–(f) 刪除理由；後四項覆蓋到期、自動政策、更正同行政依據。
+>
+> **Enforcement 紀律**：
+> - `actors` 入面 MUST 有且只有一個 `executor`；喺 L2+，`executor.who.key_id` 必須對應簽名 root key（經 registry / out-of-band anchor 綁定，§1.2.6 / §1.2.7）。
+> - 當 `basis ∈ {consent_withdrawal, objection, not_necessary}`（資料主體主動發起）時，`requester` 或 `authorizer` 必填；`request_ref.digest` 可解析先俾高 `evidence_grade`（否則降為 `declared`）。
+> - 自動政策執行要求 `basis = policy_evaluation`，並附 §1.3.1 `retention_window` 嘅排程/義務依據（`obligation_ref`；完整 `policy_ref` 屬 v2/profile 候選，v1 以 `retention_window` 暫連），並喺 receipt `limitations` 記錄 GDPR Art. 22 式人工介入/申訴保障聲明。
+> - **私隱聲明**：任何公開見證 artifact 必須喺 `limitations` 提示 actor key 可觀測性風險。
+>
+> **Record-level supersession**：更正語意 = 新 record + 舊 record tombstone，舊值以自身 digest 保持可定址（無靜默覆寫）。Receipt 層 `supersedes`（hex64，§1.2.2）維持不變；可選 `superseded_by: {target_id: <string>, receipt_id: <hex64>}` 係向後指針（由 chain walk 推導或明記）。Chain 驗證沿用 §1.2.2：向 origin 方向逐跳核對存在性同 digest；斷鏈 → `ok:false`（fail-closed），歷史 receipt 保持 immutable。
+>
+> **第三方 replay（`journal_pos` / `witness_refs`）**：tombstone/receipt 可帶 `journal_pos: {line: <int>, prev_digest: <hex64>, chain_digest: <hex64>}`，令第三方可以重放 `tombstones.jsonl` 對帳順序、偵測回滾（絕對時間仍以 RFC 3161 TSA token 為外部時鐘錨）；並可帶 `witness_refs: [{type: rfc3161_tsa | registry_record | public_erasure_list, ref: <string>}]`（`public_erasure_list` 係部署選擇，非 v1 強制）。**Rollback rejection**：load / verify path 若發現 tombstone set 未能通過 monotonic replay（`journal_pos` 缺號或 `chain_digest` 不符），相關 property 裁決 MUST 記為 `void`（§1.2.10），MUST NOT 記為 `pass`。
+
 ### 1.3 consent 繼承（UMP）+ 跨 profile 一致
 UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：consent 違反 = conformance fail（唔係 warning）。
+
+**UMP `consent.retention` 邊界（A-46 PINNED，Isaac 裁決 2026-12-16）**：`consent.retention` 維持原樣繼承嘅來源保留標註（不透明 string），v1 **唔對其字串做時間格式或過期裁決**，亦**唔新增 `expires_at` / grant-validity 欄位**。機讀保存期限、到期評估同 hold 狀態由 manifest/bundle 層 `retention_window`（§1.3.1）表達。
+
+### 1.3.1 `retention_window`（v1 manifest/bundle 層保存期限排程；Isaac 裁決 2026-12-16）
+
+> Manifest/bundle 層可帶 additive optional `retention_window`（v0 schema 選填；運行時評估同驗證落地屬 R3-b3，見 §3.1）：
+>
+> ```yaml
+> retention_window:
+>   trigger:
+>     type: record_created | last_review | last_modified | bundle_issued | external_date | metadata_ref
+>     ref: <string, optional>
+>   duration:
+>     number: <int > 0 | null>
+>     unit: days | weeks | months | years | null
+>     none: <bool>                          # true = NO RETENTION PERIOD
+>   deadline_type: absolute_date | relative_offset | event_driven | statutory_external
+>   statutory_ref: <string, optional>
+>   disposition: erase | destroy | review | transfer | retain_permanently | retain_on_hold
+>   obligation_ref: <string, optional>
+>   hold:
+>     active: <bool>
+>     mandate: <string>
+>     lifted_by: <receipt_id, optional>
+>   confirmation_period: {number: <int>, unit: days | weeks | months | years}
+>   due_date: <rfc3339>                     # computed：由 trigger + duration 計出
+>   confirmation_due_date: <rfc3339>        # computed：處置確認期限
+>   overdue_since: <rfc3339, optional>
+>   overdue_alerts: [<rfc3339>, ...]
+> ```
+>
+> - `deadline_type` 採四值全名（`absolute_date` / `relative_offset` / `event_driven` / `statutory_external`），避免同單一 `due_date` 欄位混淆；`duration` 強制 `{number, unit, none}` 結構（`none: true` 表示無保存期限）。`hold` 係「retained-under-obligation / restricted processing」嘅一級表示。
+> - **單一排程紀律**：同一 id 同時只准有一個 live `retention_window`；第二個 live schedule 喺 build path 拒收，唔引入未定義嘅 duty-conflict 仲裁。
+> - **Fixed-on-apply**：`due_date` 一經計算並套用，schedule 即固定（fixed-on-apply）；receipt 以可選 `schedule_digest`（hex64）指向當時生效嘅固定排程版本。
 
 ### 1.4 Canonicalization：只 normalize 結構，唔 normalize 值
 - Canonical form 保證：object keys 遞歸排序（UTF-8 code point byte order）、無多餘 whitespace、拒 NaN/Infinity。
@@ -133,7 +238,7 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
 `load()` 對 input 做**結構性**驗證：
 - **Unknown extra fields → passthrough retained**（P3 unknown-field retention）：record 任何額外欄位原樣保留喺輸出。
 - **Malformed structure → `LoadValidationError`**（唔係 KeyError/TypeError）：缺 required fields、類型錯、enum 值唔合法、`integrity.digest` 唔係 64 位小寫 hex，一律 reject。
-- **Build path manifest 必填**：`build_bundle`/`validate_bundle`（build path）要求 manifest 帶齊 `bundle`、`mbcp_version`、`records`、`tombstones` 四個 keys（缺 key = build-path error；空 array 合法）。Load path 保持 tolerant reader（缺 key 容忍成空 list，P3）——不對稱係明文設計，唔係遺漏。
+- **Build path manifest 必填 / Load path 邊界（A-40 PINNED，Isaac 裁決 2026-12-16）**：`build_bundle`/`validate_bundle`（build path）要求 manifest 帶齊 `bundle`、`mbcp_version`、`records`、`tombstones` 四個 keys（缺 key = build-path error；空 array 合法）。Load path 保持 tolerant reader，但邊界分欄位寫死：manifest 缺 `bundle` 或 `bundle.id` → `LoadValidationError`（排序 key 必填，唔接受空字串 `""` 替代）；缺 `mbcp_version` → load path 容忍；缺 `records`/`tombstones` → 容忍成空 list（P3）。Build path 四 keys 仍全部必填——不對稱係明文設計，唔係遺漏。
 - **`load_policy.max_chars` 最少 1（v0.1 audit 收緊）**：0 會清零整個 priority class（一條 hostile record 靜默滅掉所有 critical 記憶，availability 攻擊面）。Build path 拒收 0/負值；load path 同樣拒收（`LoadValidationError`）——兩邊都堵，唔靠 producer 自律。
 - **Id grammar（v0.1 audit 收緊，涵蓋 record id）**：`record.id` 與 `bundle.id` 同一 grammar——record `^[A-Za-z0-9._:-]{1,128}$`（bundle 64：`^[A-Za-z0-9._-]{1,64}$`；`..` 拒收）。**`:` 明文合法（v0.1 裁定）**：importer namespace prefix（`chatgpt:<conv-id>`、`hermes-sess:<id>`）係來源標識內嵌 id 嘅正確形狀；`:` 無 traversal/NFC/filename 風險（record id 唔會變檔名）。**所有 id 比對前先 Unicode NFC normalize + ASCII case-insensitive**（tombstone `target_id` vs record id、duplicate resolution、write boundary——grammar 只容 ASCII，case 變體係純 ASCII 問題；v0.1 Batch 3 裁定收埋 case 殘餘）；id 儲存仍然 verbatim（normalize/casefold 係比對語意，唔係改寫）。
 - 嚴格 schema validation（`additionalProperties: false`）只用於 **build path**（`build_bundle`/`validate_*`）；load path 係 tolerant reader。
@@ -173,6 +278,25 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
 - **Scenario `level` 欄位（R1 修訂；2026-12-08 K1 round 修訂枚舉，A-42 裁決 (ii) 落地）**：每個 scenario 檔帶 top-level `level` 欄位（`"core"` | `"harness"`）——core tier = 全程只需 §3a entry contract 嘅 scenario 集（runner 對 §3a 四可呼叫以外零 import）；harness tier = 需要 L1–L4 契約面嘅 scenario 集（獨立 runner 入口）。**同 §2 P0–P3 等級嘅對應關係由等級對照表釘（R3 RFC scope，未開筆前 SPEC 唔預先釘）**。呢個係 additive 欄位——`level` 唔屬 expect 比對語意範圍；K1 round（a314f6f）已逐檔補標（23 core / 7 harness）。
 - **Expected-failures baseline（R1 修訂）**：外部實作可提交 versioned 申報清單（每項 = scenario id + reason + 日期）。Runner 必須雙向核對：未申報而 fail = fail；**申報咗但實際 pass 亦都 = fail**（防 stale baseline）。Baseline 唔適用於 badge 聲明：對外宣稱 P2（§2 badge 級）嘅實作，佢 P2 子集必須零申報 fail。Baseline 欄位喺報告措辭為「self-check (with declared known-failures)」，唔用「passing」。
 - 品質指標：雙模型 fail-set 重疊度（Kimi K3 生成 / GLM 獨立驗證）；重疊 = 盲區警報。
+
+### 3.1 `retention_window` 同 erasure property 驗證面（R3-b3 落地範圍）
+
+> 本節記錄 §1.2.9–§1.2.11 同 §1.3.1 嘅兩段式 enforcement 點同 scenario/property 級驗證面；對應 runtime 同 fixture 實作屬 R3-b3。
+>
+> **第一段：運行時評估 / 執行（enforcement points）**
+> 1. `delete()`：評估目標記錄嘅 schedule 到期/逾期狀態；若 `hold.active == true` 或 `disposition == retain_permanently`，write boundary 拒絕 tombstone/銷毀流程（held record 絕不可銷毀）。
+> 2. Bundle build / checkpoint：評估 upcoming deadlines、重算 `due_date` / `confirmation_due_date`；`due_date` 一經計算並套用，schedule 即固定（fixed-on-apply，§1.3.1），receipt 以 `schedule_digest` 指向當時生效版本。
+> 3. `load()`：對已逾期（`now > confirmation_due_date` 且未完成處置）嘅 bundle 發出警告（唔改變現有 record 去留，除非另有 tombstone）。
+> 4. 逾期確認：超過 `confirmation_due_date` 未確認時記 `overdue_since` 同 `overdue_alerts`（proactive + traceable）。
+>
+> **第二段：獨立驗證（verification）**
+> - Verifier 由 `trigger + duration` 重算 `due_date`，相符先俾 `evidence_grade = recomputed`；只信 producer 申報則為 `declared`。
+> - 檢查處置喺 `confirmation_due_date` 前執行，或已如實記錄逾期狀態。
+> - 檢查 `hold.active == true` 期間無銷毀；`lifted_by` 可解析至有效 receipt。
+> - 檢查 receipt 內 `schedule_digest` 同當時套用嘅固定排程一致。
+> - 跨副本處置以 propagation pack 同 ack 對帳（§1.2.7 / §1.2.8）作為 secondary-source 證據。
+>
+> **Scenario / property 級驗證面（R3-b3）**：harness-tier `retention_window` fixture 覆蓋重算 `due_date`、active hold 拒絕銷毀同逾期記錄；erasure property report fixture 覆蓋 P1–P7——對無 anchor 嘅 L1 receipt，P5/P6/P7 必須係 `not-exercised` 附 `cause`，絕唔出現 `pass`（§1.2.10）；tombstone set 未能通過 monotonic replay 時相關 property 為 `void`（§1.2.11）。Scenario runner 本身嘅 expect 比對仍為二元 pass/fail（§3）。
 
 ### §3a 公開 API 契約（cross-implementation contract）
 

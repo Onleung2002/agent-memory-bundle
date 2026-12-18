@@ -14,6 +14,123 @@
       "type": "array",
       "items": {"type": "string"},
       "description": "Derived artifacts (facts/edges/chunks/embedding-cache keys) that must also be erased (L3 proof-of-reach)."
+    },
+    "erasure_class": {
+      "enum": ["logical_tombstone", "access_withdrawal", "cryptographic_erasure", "media_destruction"],
+      "description": "Executing root's declared erasure mechanism class (SPEC 1.2.9, Isaac ruling 2026-12-16). Optional in v0; clients/verifiers must not assert it on the operator's behalf."
+    },
+    "erasure_preconditions": {
+      "$ref": "#/$defs/erasure_preconditions"
+    },
+    "actors": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/actor"}
+    },
+    "change_reason": {
+      "$ref": "#/$defs/change_reason"
+    },
+    "journal_pos": {
+      "$ref": "#/$defs/journal_pos"
+    },
+    "witness_refs": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/witness_ref"}
+    }
+  },
+  "$defs": {
+    "actor": {
+      "type": "object",
+      "required": ["role", "who", "basis"],
+      "additionalProperties": false,
+      "description": "Actor attribution block (SPEC 1.2.11): separates who performed the act from on_behalf_of.",
+      "properties": {
+        "role": {"enum": ["requester", "authorizer", "executor", "witness"]},
+        "who": {
+          "type": "object",
+          "required": ["key_id"],
+          "additionalProperties": false,
+          "properties": {
+            "key_id": {"type": "string", "minLength": 1},
+            "did": {"type": "string", "minLength": 1},
+            "name": {"type": "string", "minLength": 1}
+          }
+        },
+        "on_behalf_of": {
+          "type": "object",
+          "required": ["key_id"],
+          "additionalProperties": false,
+          "properties": {
+            "key_id": {"type": "string", "minLength": 1},
+            "did": {"type": "string", "minLength": 1}
+          }
+        },
+        "basis": {
+          "enum": ["consent_withdrawal", "legal_obligation", "legal_claims", "not_necessary", "illegality", "child_data", "objection", "retention_expiry", "policy_evaluation", "correction"]
+        },
+        "request_ref": {
+          "type": "object",
+          "required": ["digest", "artifact_ref", "source"],
+          "additionalProperties": false,
+          "properties": {
+            "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "artifact_ref": {"type": "string", "minLength": 1},
+            "source": {"enum": ["dsar", "controller_instruction", "policy_engine", "court_order", "regulator"]}
+          }
+        },
+        "act_chain": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/actor"}
+        }
+      }
+    },
+    "erasure_preconditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Per-class preconditions for erasure_class (SPEC 1.2.9). Cross-field enforcement is runtime scope (R3-b3).",
+      "properties": {
+        "key_material_retained": {"const": true},
+        "dek_destruction": {"type": "boolean"},
+        "dek_random_and_independent_of_root_key": {"type": "boolean"},
+        "surviving_plaintext_copies": {"enum": ["none", "backups_only", "grantee_hands", "unknown"]},
+        "method": {"enum": ["clear", "purge", "destroy"]},
+        "technique": {"type": "string", "minLength": 1},
+        "tool": {"type": "string", "minLength": 1},
+        "verification_method": {"type": "string", "minLength": 1},
+        "validated_by": {"type": "string", "minLength": 1},
+        "sanitization_record_ref": {"type": "string", "minLength": 1}
+      }
+    },
+    "change_reason": {
+      "type": "object",
+      "required": ["code", "text"],
+      "additionalProperties": false,
+      "description": "Structured change reason plus free-text explanation (SPEC 1.2.11).",
+      "properties": {
+        "code": {
+          "enum": ["consent_withdrawal", "legal_obligation", "legal_claims", "not_necessary", "illegality", "child_data", "objection", "retention_expiry", "policy_evaluation", "correction"]
+        },
+        "text": {"type": "string"}
+      }
+    },
+    "journal_pos": {
+      "type": "object",
+      "required": ["line", "prev_digest", "chain_digest"],
+      "additionalProperties": false,
+      "description": "1-based line number and digest chain position in tombstones.jsonl for third-party monotonic replay (SPEC 1.2.11).",
+      "properties": {
+        "line": {"type": "integer", "minimum": 1},
+        "prev_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "chain_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "witness_ref": {
+      "type": "object",
+      "required": ["type", "ref"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["rfc3161_tsa", "registry_record", "public_erasure_list"]},
+        "ref": {"type": "string", "minLength": 1}
+      }
     }
   }
 }
