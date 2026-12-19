@@ -40,6 +40,14 @@ Safety contract (refuses to run otherwise):
 - restore happens in a ``finally`` per case and only ever names that
   case's own files (never a blanket tree restore, so unrelated edits
   elsewhere can not be swept away);
+- bytecode isolation: every subprocess runs with
+  ``PYTHONDONTWRITEBYTECODE=1`` and the ``__pycache__`` entries of each
+  patched file are purged before and after patching (and after
+  restore). A stale bytecode cache whose (mtime, size) header
+  coincidentally matches the mutated source — two same-size mutations
+  of one file inside the same clock second, as seen on CI runners
+  2026-12-19 — must never let the interpreter execute pre-mutation
+  bytecode and mask a mutation as STAYED GREEN;
 - every command runs with the repository root as cwd; pure stdlib.
 
 Usage:
@@ -60,6 +68,7 @@ Receipt (last line): prove-red v1 commit=<HEAD sha> cases=N red=N stayed_green=0
 Exit 0 if and only if every case went RED.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -719,6 +728,33 @@ def _run_specs(specs):
 # ---------------------------------------------------------- prove mode
 
 
+def _probe_env():
+    """Env for every probe subprocess: bytecode caching off.
+
+    The interpreter must never satisfy a later import from a .pyc whose
+    header happens to match the mutated source's (mtime, size) while its
+    code predates the mutation (CI 2026-12-19: two same-size mutations of
+    one file inside the same clock second produced exactly that).
+    """
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
+def _purge_pycache(files):
+    """Delete __pycache__ entries for the given (source) paths."""
+    for path in files:
+        target = REPO_ROOT / path
+        cache = target.parent / "__pycache__"
+        if not cache.is_dir():
+            continue
+        for pyc in cache.glob(target.stem + ".*.pyc"):
+            try:
+                pyc.unlink()
+            except OSError:
+                pass
+
+
 def _git(*args):
     return subprocess.run(
         ["git", *args], cwd=REPO_ROOT, capture_output=True, text=True
@@ -734,6 +770,7 @@ def _porcelain():
 
 def _apply_patch(path, old, new):
     target = REPO_ROOT / path
+    _purge_pycache([path])
     text = target.read_text(encoding="utf-8")
     count = text.count(old)
     if count != 1:
@@ -745,6 +782,7 @@ def _apply_patch(path, old, new):
     if old in patched or new not in patched:
         raise RuntimeError(f"patch verification failed for {path}")
     target.write_text(patched, encoding="utf-8")
+    _purge_pycache([path])
 
 
 def _restore(files):
@@ -756,6 +794,7 @@ def _restore(files):
             file=sys.stderr,
         )
         raise SystemExit(3)
+    _purge_pycache(files)
 
 
 def _run_case(case):
@@ -768,7 +807,11 @@ def _run_case(case):
         post = case.get("post")
         if post is not None:
             proc = subprocess.run(
-                post, cwd=REPO_ROOT, capture_output=True, text=True
+                post,
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                env=_probe_env(),
             )
             if proc.returncode != 0:
                 print(
@@ -777,7 +820,13 @@ def _run_case(case):
                 )
                 return "error"
         cmd = [sys.executable, str(SELF), "--run", *case["specs"]]
-        proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
+        proc = subprocess.run(
+            cmd,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            env=_probe_env(),
+        )
         if proc.returncode == 0:
             print("  command stayed green; output tail:")
             for line in (proc.stdout + proc.stderr).splitlines()[-15:]:
@@ -821,6 +870,10 @@ def prove(only=None):
     if not cases:
         print(f"error: no case matches --only {only!r}", file=sys.stderr)
         return 2
+
+    _purge_pycache(
+        sorted({p for c in cases for p, _o, _n in c["patches"]})
+    )
 
     red = stayed = errors = 0
     for case in cases:

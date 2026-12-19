@@ -4,6 +4,12 @@ on: [push, pull_request]
 jobs:
   guard:
     runs-on: ubuntu-latest
+    env:
+      # Bytecode caching must not participate in any gate step: a stale
+      # .pyc whose (mtime,size) header coincidentally matches a mutated
+      # source masked a prove_red mutation on CI 2026-12-19 (run
+      # 50453736875). Belt alongside prove_red's own bytecode isolation.
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
