@@ -32,9 +32,9 @@ Security notes (honest framing):
   private key signed the bytes, not WHO that key belongs to. Binding a
   key to an identity needs an out-of-band anchor (SPEC 1.2.6).
 - ``checkvalid`` raises on structurally invalid input (wrong lengths,
-  off-curve points, non-canonical S) rather than returning False, so
-  callers must treat exceptions as verification failure — never as
-  validity.
+  non-canonical point encodings, off-curve points, small-order/identity
+  points, non-canonical ``S``) rather than returning False, so callers
+  must treat exceptions as verification failure — never as validity.
 - ``checkvalid`` enforces the RFC 8032 §5.1.7 canonical-scalar check: a
   signature whose ``S`` decodes outside ``[0, L)`` raises instead of
   verifying. Without it, ``S + L`` / ``S + 2L`` malleations of a valid
@@ -42,18 +42,27 @@ Security notes (honest framing):
 - There is NO dom2/context support: only pure ed25519 (RFC 8032 §5.1) is
   implemented, so the §7.2 ``ctx`` variants are out of scope and none of
   those vectors apply to this module.
-- Known limitation (recorded, not defended): the verification equation is
-  the reference's cofactorless form ``[S]B == R + [k]A``, which RFC 8032
-  §5.1.7 explicitly permits ("sufficient, but not required") in place of
-  the cofactored ``[8][S]B == [8]R + [8][k]A'``, and ``_decode_point``
-  (the reference's ``decodepoint``) accepts small-order and
-  non-canonically-encoded points instead of rejecting them. This module
-  is therefore NOT hardened against malicious public keys. The L4 gates
-  narrow the exposure — the attestation check binds the embedded pubkey
-  to its ``key_id`` fingerprint and the accept-list gate (SPEC 1.2.7)
-  only admits listed (key_id, pubkey) pairs — but a hostile pubkey still
-  reaches :func:`checkvalid` before the accept-list gate runs, so do not
-  treat this module as a general-purpose verifier.
+- Point decoding and verification equation (R3-b1, F-A11 route A):
+  ``_decode_point`` now rejects non-canonical encodings (``y >= q`` and
+  ``x == 0`` with sign bit 1, RFC 8032 §5.1.3) and small-order/identity
+  points (``[8]P == identity``, the cofactor subgroup) with typed
+  :class:`InvalidPointError`. Both the public key ``A`` and the
+  signature's ``R`` pass through this decode, and ``checkvalid`` checks
+  the cofactored group equation ``[8][S]B == [8]R + [8][k]A`` from RFC
+  8032 §5.1.7 instead of the reference's cofactorless ``[S]B == R + [k]A``.
+  Decode rejection alone does NOT make the two equations equivalent:
+  non-small-order points of order ``8L`` still carry an 8-torsion
+  component where the cofactored equation accepts signatures the
+  cofactorless equation rejects (pinned in
+  ``tests/test_ed25519_hardening.py``).
+- Remaining limitations (recorded, not defended): this is variable-time
+  pure-Python affine arithmetic (not constant-time, so no side-channel
+  resistance for signing on shared/hostile hosts); it has no key
+  rotation/revocation semantics; and verification proves only that the
+  holder of the embedded public key's secret signed the bytes — binding
+  that key to a service identity still requires an out-of-band anchor
+  (SPEC 1.2.6), and the L4 accept-list gate (SPEC 1.2.7) only admits
+  listed ``(key_id, pubkey)`` pairs.
 """
 
 import hashlib
@@ -76,6 +85,15 @@ def _inv(z):
 
 _d = -121665 * _inv(121666) % _q
 _I = pow(2, (_q - 1) // 4, _q)  # sqrt(-1) mod q
+
+
+class InvalidPointError(ValueError):
+    """A 32-byte compressed point is not a canonical, on-curve,
+    non-small-order edwards25519 encoding (RFC 8032 §5.1.3 / SPEC 1.2.6).
+
+    Subclasses ``ValueError`` so existing fail-closed ``except ValueError``
+    callers treat it as verification failure without any change.
+    """
 
 
 def _xrecover(y):
@@ -136,13 +154,37 @@ def _decode_int(s):
 
 
 def _decode_point(s):
+    """Decode a 32-byte compressed edwards25519 point (RFC 8032 §5.1.3).
+
+    Rejects typed :class:`InvalidPointError` on non-canonical ``y >= q``,
+    non-canonical ``x == 0`` with sign bit 1, off-curve encodings, and
+    small-order/identity points (``[8]P == identity``, SPEC 1.2.6).
+    """
+    if not isinstance(s, (bytes, bytearray)) or len(s) != _b // 8:
+        raise ValueError("encoded ed25519 point must be 32 bytes")
+    s = bytes(s)
     y = sum(2 ** i * _bit(s, i) for i in range(0, _b - 1))
+    if y >= _q:
+        raise InvalidPointError(
+            "non-canonical ed25519 point encoding (y >= q)"
+        )
+    sign = _bit(s, _b - 1)
     x = _xrecover(y)
-    if x & 1 != _bit(s, _b - 1):
+    if x == 0 and sign == 1:
+        raise InvalidPointError(
+            "non-canonical ed25519 point encoding (x == 0, sign == 1)"
+        )
+    if x & 1 != sign:
         x = _q - x
     P = [x, y]
     if not _is_on_curve(P):
-        raise ValueError("decoded point is not on the edwards25519 curve")
+        raise InvalidPointError(
+            "decoded point is not on the edwards25519 curve"
+        )
+    if _scalarmult(P, 8) == [0, 1]:
+        raise InvalidPointError(
+            "small-order or identity ed25519 point (8*P == identity)"
+        )
     return P
 
 
@@ -200,9 +242,10 @@ def signature(message, seed, public_key):
 def checkvalid(sig, message, public_key):
     """Verify ``sig`` over ``message`` against ``public_key``.
 
-    Returns True only on a valid signature. Raises ValueError on
-    structurally invalid input (bad lengths, off-curve points, a
-    non-canonical ``S``) — callers MUST treat any exception as
+    Returns True only on a valid signature. Raises ValueError (including
+    :class:`InvalidPointError`) on structurally invalid input — bad
+    lengths, non-canonical or small-order ``R`` / ``public_key`` points,
+    or a non-canonical ``S`` — so callers MUST treat any exception as
     verification failure (fail-closed), never as validity.
     """
     if not isinstance(sig, (bytes, bytearray)) or len(sig) != _b // 4:
@@ -226,4 +269,9 @@ def checkvalid(sig, message, public_key):
             "ed25519 signature scalar S is not canonical (S >= L)"
         )
     h = _hint(_encode_point(R) + public_key + message)
-    return _scalarmult(_B, S) == _edwards_add(R, _scalarmult(A, h))
+    # RFC 8032 §5.1.7 cofactored equation [8][S]B == [8]R + [8][k]A
+    # (multiplying by 8 is three doublings; [8*L]P == identity on the
+    # full curve group, so unreduced h and h % L are equivalent here).
+    return _scalarmult(_B, 8 * S) == _edwards_add(
+        _scalarmult(R, 8), _scalarmult(A, 8 * h)
+    )
