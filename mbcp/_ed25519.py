@@ -59,10 +59,15 @@ Security notes (honest framing):
   pure-Python affine arithmetic (not constant-time, so no side-channel
   resistance for signing on shared/hostile hosts); it has no key
   rotation/revocation semantics; and verification proves only that the
-  holder of the embedded public key's secret signed the bytes — binding
-  that key to a service identity still requires an out-of-band anchor
-  (SPEC 1.2.6), and the L4 accept-list gate (SPEC 1.2.7) only admits
-  listed ``(key_id, pubkey)`` pairs.
+  bytes were signed under the embedded public key in the cofactored
+  sense — public keys carrying a non-trivial 8-torsion component (order
+  ``8L``, e.g. ``B + T8``) have **no corresponding seed at all** (they
+  are not in the prime-order subgroup) yet still pass both decoding and
+  verification, so "the holder of the secret signed" is an overclaim for
+  such keys; binding a key to a service identity therefore still
+  requires an out-of-band anchor (SPEC 1.2.6), the key_id fingerprint,
+  and the L4 accept-list gate (SPEC 1.2.7), which only admits listed
+  ``(key_id, pubkey)`` pairs.
 """
 
 import hashlib

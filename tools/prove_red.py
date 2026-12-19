@@ -195,6 +195,10 @@ CASES = [
     {
         "name": "ed25519-decode-noncanonical-x-zero-sign-off",
         # RFC 8032 5.1.3: x == 0 with sign bit 1 has no canonical encoding.
+        # NOTE: removing this check is behaviour-neutral (x == 0 implies
+        # y = +-1, both small-order, so the small-order branch still
+        # rejects); the surviving pin is the canonical-branch diagnostic
+        # string, which is why only that test is listed here.
         "patches": [
             (
                 "mbcp/_ed25519.py",
@@ -204,7 +208,6 @@ CASES = [
         ],
         "specs": [
             "tests/test_ed25519_hardening.py::test_decode_point_rejects_noncanonical_y_and_x_zero_sign",
-            "tests/test_ed25519_hardening.py::test_checkvalid_rejects_noncanonical_and_offcurve_points_in_a_and_r",
         ],
     },
     {
