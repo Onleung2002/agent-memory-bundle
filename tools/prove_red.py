@@ -161,6 +161,70 @@ CASES = [
         ],
     },
     {
+        "name": "ed25519-decode-small-order-check-off",
+        # R3-b1 (SPEC 1.2.6): _decode_point must reject [8]P == identity
+        # (identity + all 7 non-identity small-order points) on both A and R.
+        "patches": [
+            (
+                "mbcp/_ed25519.py",
+                "    if _scalarmult(P, 8) == [0, 1]:\n",
+                "    if False and _scalarmult(P, 8) == [0, 1]:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_ed25519_hardening.py::test_decode_point_rejects_all_small_order_and_identity_encodings",
+            "tests/test_ed25519_hardening.py::test_checkvalid_rejects_small_order_and_identity_pubkeys",
+            "tests/test_ed25519_hardening.py::test_checkvalid_rejects_small_order_and_identity_r",
+        ],
+    },
+    {
+        "name": "ed25519-decode-noncanonical-y-check-off",
+        # RFC 8032 5.1.3: y must be < q even when y mod q is on the curve.
+        "patches": [
+            (
+                "mbcp/_ed25519.py",
+                "    if y >= _q:\n",
+                "    if False and y >= _q:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_ed25519_hardening.py::test_decode_point_rejects_noncanonical_y_and_x_zero_sign",
+            "tests/test_ed25519_hardening.py::test_checkvalid_rejects_noncanonical_and_offcurve_points_in_a_and_r",
+        ],
+    },
+    {
+        "name": "ed25519-decode-noncanonical-x-zero-sign-off",
+        # RFC 8032 5.1.3: x == 0 with sign bit 1 has no canonical encoding.
+        "patches": [
+            (
+                "mbcp/_ed25519.py",
+                "    if x == 0 and sign == 1:\n",
+                "    if False and x == 0 and sign == 1:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_ed25519_hardening.py::test_decode_point_rejects_noncanonical_y_and_x_zero_sign",
+            "tests/test_ed25519_hardening.py::test_checkvalid_rejects_noncanonical_and_offcurve_points_in_a_and_r",
+        ],
+    },
+    {
+        "name": "ed25519-cofactored-equation-reverted-to-cofactorless",
+        # RFC 8032 5.1.7 / R3-b1 route (i): dropping the cofactor 8 leaves
+        # order-8L points diverging from the cofactored group equation.
+        "patches": [
+            (
+                "mbcp/_ed25519.py",
+                "    return _scalarmult(_B, 8 * S) == _edwards_add(\n"
+                "        _scalarmult(R, 8), _scalarmult(A, 8 * h)\n"
+                "    )\n",
+                "    return _scalarmult(_B, S) == _edwards_add(R, _scalarmult(A, h))\n",
+            )
+        ],
+        "specs": [
+            "tests/test_ed25519_hardening.py::test_checkvalid_uses_cofactored_equation_on_order_8l_point",
+        ],
+    },
+    {
         "name": "journal-first-write-order-inverted",
         # Tombstone durability: the journal append must land BEFORE the
         # manifest rewrite, or a crash can lose the deletion evidence.
