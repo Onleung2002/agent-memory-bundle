@@ -92,10 +92,13 @@ class InvalidKeypointError(AttestationError):
     enrollment (:func:`authorize_source`), and embedded-pubkey
     verification (:func:`attestation_problems`).
 
-    Scope note (Isaac's minimal-diff ruling): this hardening lives one
-    layer ABOVE the vendored :mod:`mbcp._ed25519` core, which is left
-    untouched — ``checkvalid`` still accepts small-order pubkeys when
-    called directly; the L4 gates refuse to treat them as trust anchors.
+    Since R3-b1 (F-A11 route A) the vendored :mod:`mbcp._ed25519` core
+    ALSO rejects these encodings at ``_decode_point`` (typed
+    ``InvalidPointError``, a ``ValueError`` subclass) and verifies the
+    RFC 8032 §5.1.7 cofactored equation; the L4 gates keep their own
+    trust-anchor check so enrollment, key load, and embedded-pubkey
+    verification fail with this layer's typed ``InvalidKeypointError``
+    / named problem before signature math runs.
     """
 
 
@@ -168,38 +171,26 @@ def validate_keypoint_pubkey(pubkey):
     """Reject pubkeys that are not valid ed25519 trust anchors (W1).
 
     ``pubkey`` is the raw 32-byte encoding. A valid anchor must decode to
-    a prime-order curve point: this rejects the identity encoding
-    (``0x01 || 0x00*31``), every small-order point (any ``P`` with
-    ``8*P == identity`` — the cofactor subgroup), non-canonical
-    encodings (``y >= q``), and off-curve encodings. Uses the vendored
-    :mod:`mbcp._ed25519` decode/scalarmult primitives only — the
-    vendored sign/verify paths are not modified. Returns the pubkey on
-    success; raises :class:`InvalidKeypointError` (typed) otherwise.
+    a canonical, non-small-order edwards25519 point: this rejects the
+    identity encoding (``0x01 || 0x00*31``), every small-order point (any
+    ``P`` with ``8*P == identity`` — the cofactor subgroup), non-canonical
+    encodings (``y >= q``, or ``x == 0`` with sign bit 1), and off-curve
+    encodings. Delegates to :func:`mbcp._ed25519._decode_point`, which
+    enforces the same rules for public keys and signature ``R`` points
+    (R3-b1). Returns the pubkey on success; raises
+    :class:`InvalidKeypointError` (typed) otherwise.
     """
     pubkey = bytes(pubkey)
     if len(pubkey) != 32:
         raise InvalidKeypointError(
             f"ed25519 public key must be 32 bytes, got {len(pubkey)}"
         )
-    # Canonical encoding: the low 255 little-endian bits are y and must
-    # be < q (the vendored _decode_point masks the sign bit but does not
-    # perform this check).
-    y = int.from_bytes(pubkey, "little") & ((1 << 255) - 1)
-    if y >= _ed25519._q:
-        raise InvalidKeypointError(
-            "non-canonical point encoding (y >= q)"
-        )
     try:
-        point = _ed25519._decode_point(pubkey)
-    except ValueError as err:
+        _ed25519._decode_point(pubkey)
+    except _ed25519.InvalidPointError as err:
         raise InvalidKeypointError(
-            f"point is not on the edwards25519 curve: {err}"
+            f"invalid ed25519 trust anchor: {err}"
         ) from err
-    if _ed25519._scalarmult(point, 8) == [0, 1]:
-        raise InvalidKeypointError(
-            "small-order point (8*P == identity): identity/cofactor-"
-            "subgroup pubkeys enable zero-private-key signature forgeries"
-        )
     return pubkey
 
 
@@ -431,9 +422,8 @@ def attestation_problems(envelope, *, body_field):
             "(fingerprint mismatch)"
         )
     # W1 hardening: refuse identity/small-order/non-canonical pubkeys as
-    # trust anchors BEFORE the cofactorless verification equation runs —
-    # the vendored checkvalid would accept a zero-secret forgery
-    # (identity pubkey + (R=B, S=1)) from such a key.
+    # trust anchors before signature math runs (R3-b1: _ed25519.checkvalid
+    # also rejects them in _decode_point; this gate names the problem).
     try:
         validate_keypoint_pubkey(pubkey)
     except InvalidKeypointError as err:

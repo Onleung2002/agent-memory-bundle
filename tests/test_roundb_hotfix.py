@@ -158,8 +158,9 @@ def test_authorize_source_rejects_identity_pubkey_typed():
 def test_authorize_source_rejects_small_order_point_typed():
     with tempfile.TemporaryDirectory() as tmp:
         dest = _service(tmp)
-        # order-2 point: 8*P == identity but P != identity
-        assert _ed25519._scalarmult(_ed25519._decode_point(ORDER2_PUBKEY), 8) == [0, 1]
+        # order-2 point (0, q-1): 8*P == identity but P != identity; since
+        # R3-b1 the vendored decode itself refuses small-order points.
+        assert_raises(_ed25519.InvalidPointError, _ed25519._decode_point, ORDER2_PUBKEY)
         assert_raises(
             InvalidKeypointError,
             authorize_source,
@@ -207,9 +208,11 @@ def test_identity_pubkey_zero_secret_forgery_chain_fails_at_new_gate():
         _source, pack = _delete_and_export(tmp)
         dest = _dest_with_stale_copy(tmp)
 
-        # Precondition proof: the raw vendored equation still accepts the
-        # zero-secret forgery against the identity pubkey — the catch is
-        # the new gate one layer up, not a vendored checkvalid change.
+        # R3-b1 re-pin (F-A11 route A, authorized): the raw vendored
+        # checkvalid no longer returns True on the zero-secret identity-
+        # pubkey construction (R=B, S=1) — _decode_point now rejects the
+        # identity pubkey typed (InvalidPointError, a ValueError), and the
+        # L4 gate below still rejects the artifact before anything applies.
         forged_sig = (
             _ed25519._encode_point(_ed25519._B) + _ed25519._encode_int(1)
         )
@@ -221,9 +224,13 @@ def test_identity_pubkey_zero_secret_forgery_chain_fails_at_new_gate():
         body["key_id"] = identity_key_id
         forged["integrity"]["digest"] = canonical_sha256(body)
         forged["attestation_sig"] = forged_sig.hex()
-        assert _ed25519.checkvalid(
-            forged_sig, signing_bytes(forged), IDENTITY_PUBKEY
-        ) is True
+        assert_raises(
+            _ed25519.InvalidPointError,
+            _ed25519.checkvalid,
+            forged_sig,
+            signing_bytes(forged),
+            IDENTITY_PUBKEY,
+        )
 
         # Operator misconfiguration: identity pubkey hand-listed (bypasses
         # the enroll-time validator, exactly like the audit probe).
