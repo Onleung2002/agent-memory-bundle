@@ -315,7 +315,7 @@ def test_sc_pr_05_stale_bytecode_cannot_mask_mutation():
         )
         assert "RED ed25519-decode-small-order-check-off" in proc.stdout
         assert "STAYED GREEN" not in proc.stdout
-        assert not _pycache_dir(wt).glob("_ed25519.*.pyc"), (
+        assert not any(_pycache_dir(wt).glob("_ed25519.*.pyc")), (
             "the run must purge the poisoned pyc for the patched file"
         )
         last = proc.stdout.strip().splitlines()[-1]
