@@ -255,3 +255,10 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **環境事故（記錄）**：verify-b worktree 審計中途被寫入 `reverse=True` mutation——證據 diff 逐字吻合 `prove_red.py` F3 case anchor，歸因為 prove_red F3 mutation case 喺還原競態/越界執行時被觀察到；兩 tree 歸零、結論不受影響。**Isaac 硬規則（2026-12-19 認可）**：prove_red / 任何自動 mutation 工具唔准同任何其他 worktree 平行跑，收口程序寫死。
 - **Controller micro-commit**：`3637a6b`（F-1 docstring 誠實句 + F-B2 spec list 收窄 + 行為中性 NOTE）；docs sweep 468→477u/43 檔/498→507（本節同 commit）。
 - **Suite**：477u + 30sc = 507 全綠（controller 實跑）；prove_red 34/34 red @ 3637a6b；guard ff50b57→HEAD 507 綠。
+
+## R3-b1 儀器缺陷記錄（Isaac 指定 friction log 位，2026-12-19）
+
+- **Root cause（CI run 50453736875 failure）**：stale pyc (mtime,size) header 偽綠通道——同一檔案兩條同樣 +10 bytes 嘅 mutation（malleability → small-order）喺同一秒內先後 patch，第一條 spec subprocess 重編譯寫出嘅 pyc header（T_m, S+10）同第二條 patch 後 source（T_s, S+10）撞啱，Python 判 cache valid 執行 pre-mutation bytecode → small-order mutation STAYED GREEN（33 條其餘全紅正常）。本地開發環境 `PYTHONDONTWRITEBYTECODE=1` 全域設定所以從未現形。
+- **修復（`0d2efe4` + `15e2660`）**：prove_red 所有 subprocess 強制 `PYTHONDONTWRITEBYTECODE=1` + patched 檔案 `__pycache__` entries patch 前後 / restore 後 / 首 case 前 purge；`tests/test_prove_red.py` sc_pr_05 三腿 pin（channel / closure / tool path）；ci.yml guard job 級 env belt。**誠實位**：CI failure 係儀器缺陷，R3-b1 suite 同 hardening 本身經本地驗證成立（477u 全綠 + prove_red 34/34 紅）。
+- **通病聲明**：呢個係一切「mutation → expect red」儀器嘅通病——第日任何新 mutation 儀器都要做 bytecode 隔離（同防 header 撞 size+mtime 嘅 belt），唔單止 prove_red。
+- **process 教訓**：`Path.glob()` 返 generator 永遠 truthy——`assert not glob(...)` 永遠 fail，要用 `any()`/`list()`；sc_pr_05 首版 assert 中伏（`15e2660` 修正），儀器斷言要對 emptiness 而非對 generator object。
