@@ -1,4 +1,9 @@
-"""SC-LOAD-02: duplicate bundle-id tiebreak is content-digest based."""
+"""SC-LOAD-02/14: duplicate bundle-id tiebreak is content-digest based.
+
+LOAD-14 (A-35, SPEC 1.1, Isaac ruling 2026-12-16): manifests sharing one
+bundle.id ALL participate in the load — the canonical SHA-256 is only the
+(bundle.id, digest) ordering key, never an eviction criterion.
+"""
 
 import sys
 from pathlib import Path
@@ -41,3 +46,29 @@ def test_sc_load_02_tiebreak_winner_is_greatest_content_digest():
     records = load([m1, m2]).records
     assert len(records) == 1
     assert records[0]["body"] == expected["records"][0]["body"]
+
+
+def test_all_duplicate_bundle_id_manifests_load_r3b2_a35():
+    # A-35 (SPEC 1.1, Isaac ruling 2026-12-16; behavior mirror of scenario
+    # LOAD-14): two manifests with the SAME bundle.id both participate in
+    # the load — neither is evicted by the content digest. The digest is
+    # only the deterministic (bundle.id, canonical SHA-256) ordering key,
+    # so the result is input-order independent and the records appear in
+    # manifest-digest order.
+    m1 = build_bundle(
+        "bundle-dup-all",
+        records=[syn_record("rec-a35-one", "synthetic body a35 from manifest one")],
+    )
+    m2 = build_bundle(
+        "bundle-dup-all",
+        records=[syn_record("rec-a35-two", "synthetic body a35 from manifest two")],
+    )
+    d1, d2 = canonical_sha256(m1), canonical_sha256(m2)
+    first = "rec-a35-one" if d1 < d2 else "rec-a35-two"
+    second = "rec-a35-two" if d1 < d2 else "rec-a35-one"
+
+    forward = load([m1, m2]).records
+    backward = load([m2, m1]).records
+    assert [r["id"] for r in forward] == [first, second]
+    assert canonical_bytes(forward) == canonical_bytes(backward)
+    assert sorted(r["id"] for r in forward) == ["rec-a35-one", "rec-a35-two"]

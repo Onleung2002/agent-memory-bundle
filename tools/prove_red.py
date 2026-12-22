@@ -668,6 +668,85 @@ CASES = [
             "tests/test_reference_verifier.py::test_rv_10_receipt_supersession_chain_and_under_report",
         ],
     },
+    {
+        "name": "class-budget-counts-pre-merge-copies",
+        # R3-b2 A-34 (SPEC 1.1): the class budget min is over merge
+        # WINNERS only — counting every surviving (pre-merge) copy lets a
+        # digest-failed copy or a merge loser declaring max_chars=1 clamp
+        # the whole class budget and silently skip the real winner.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                "    winners = _resolve_duplicates(entries)\n"
+                "\n"
+                "    budgets = {}\n"
+                "    for record, _ in winners:\n",
+                "    winners = _resolve_duplicates(entries)\n"
+                "\n"
+                "    budgets = {}\n"
+                "    for record, _ in entries:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_load_budget.py::test_class_budget_counts_merge_winners_only_r3b2_a34",
+        ],
+    },
+    {
+        "name": "duplicate-bundle-id-evicts-lower-digest",
+        # R3-b2 A-35 (SPEC 1.1): manifests sharing a bundle.id ALL load;
+        # the content digest is only the ordering key. Keeping just the
+        # greatest-digest manifest per id loses the other manifests'
+        # records.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                "    manifests = [check_manifest_on_load(m) for m in bundles]\n"
+                "    # deterministic order, content-digest tiebreak for duplicate bundle ids\n"
+                "    manifests.sort(key=lambda m: (m[\"bundle\"][\"id\"], canonical_sha256(m)))\n",
+                "    manifests = [check_manifest_on_load(m) for m in bundles]\n"
+                "    # deterministic order, content-digest tiebreak for duplicate bundle ids\n"
+                "    manifests.sort(key=lambda m: (m[\"bundle\"][\"id\"], canonical_sha256(m)))\n"
+                "    deduped = []\n"
+                "    for m in reversed(manifests):\n"
+                "        if not deduped or deduped[-1][\"bundle\"][\"id\"] != m[\"bundle\"][\"id\"]:\n"
+                "            deduped.append(m)\n"
+                "    manifests = list(reversed(deduped))\n",
+            )
+        ],
+        "specs": [
+            "tests/test_load_determinism.py::test_all_duplicate_bundle_id_manifests_load_r3b2_a35",
+        ],
+    },
+    {
+        "name": "receipt-top-level-mirror-checks-removed",
+        # R3-b2 A-49 (SPEC 1.2.6): the receipt's TOP-LEVEL target_id /
+        # reason / derived_artifacts must EXACTLY mirror the embedded
+        # tombstone. With all three checks gone, a re-signed top-level
+        # field forgery (self-digest recomputed, service key, embedded
+        # tombstone untouched) verifies ok — field-level forgery is
+        # invisible. NOTE: the pack-side leg of A-49 (tombstone_digests
+        # must arrive pre-sorted) has NO case this round: landing it
+        # breaks the existing pinned order-independence fixture
+        # (test_propagation.py::_reversed_pack feeds an unsorted digest
+        # list) — blocked and reported by the R3-b2 worker.
+        "patches": [
+            (
+                "mbcp/deletion.py",
+                '        if body["target_id"] != body["tombstone"]["target_id"]:\n'
+                '            problems.append("receipt target_id does not match the embedded tombstone")\n'
+                '        if body["reason"] != body["tombstone"]["reason"]:\n'
+                '            problems.append("receipt reason does not match the embedded tombstone")\n'
+                '        if body["derived_artifacts"] != body["tombstone"]["derived_artifacts"]:\n'
+                "            problems.append(\n"
+                '                "receipt derived_artifacts do not match the embedded tombstone"\n'
+                "            )\n",
+                "",
+            )
+        ],
+        "specs": [
+            "tests/test_deletion_durability.py::test_verify_receipt_rejects_top_level_mirror_mismatch_r3b2_a49",
+        ],
+    },
 ]
 
 

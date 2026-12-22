@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from mbcp import BudgetExceeded, MergeConflict, build_bundle, load, load_bytes
+from mbcp import BudgetExceeded, MergeConflict, build_bundle, canonical_bytes, load, load_bytes
 
 from syn import assert_raises, syn_bundle_a, syn_bundle_b, syn_record
 
@@ -121,3 +121,19 @@ def test_merge_error_on_conflict():
         records=[syn_record("dup", "body from bundle-b", merge="append_first_wins")],
     )
     assert_raises(MergeConflict, load, [first, second])
+
+
+def test_consent_retention_opaque_no_time_adjudication_r3b2_a46():
+    # A-46 (SPEC 1.3, Isaac ruling 2026-12-16): UMP consent.retention
+    # stays an opaque, inherited source annotation — v1 performs NO
+    # time-format or expiry adjudication on the string and adds NO
+    # expires_at / grant-validity field. Non-action pin: an arbitrary
+    # (deliberately non-temporal) string loads and is issued unchanged,
+    # and "expires_at" appears nowhere in the serialized result.
+    marker = "while-account-active; deliberately NOT a time format éè"
+    record = syn_record("rec-a46", "synthetic body a46", retention=marker)
+    bundle = build_bundle("bundle-a46", records=[record])
+    result = load([bundle])
+    assert [r["id"] for r in result.records] == ["rec-a46"]
+    assert result.records[0]["consent"]["retention"] == marker
+    assert b"expires_at" not in canonical_bytes(result.records)

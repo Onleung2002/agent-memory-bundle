@@ -1,0 +1,21 @@
+{
+  "id": "LOAD-15",
+  "spec_version": "0.1",
+  "level": "core",
+  "title": "load path: manifest missing bundle.id is a LoadValidationError, not tolerated (SPEC 1.5 A-40)",
+  "comment": "A-40 (SPEC 1.5, Isaac ruling 2026-12-16): the load path is a tolerant reader, but bundle/bundle.id is the required sort key - a manifest whose bundle object lacks the id is rejected typed. The empty-string substitute is likewise rejected, and a missing mbcp_version is tolerated instead (LOAD-16); both boundary legs are pinned by unit tests.",
+  "op": "load",
+  "input": {
+    "bundles": [
+      {
+        "bundle": {},
+        "mbcp_version": "0.1",
+        "records": [],
+        "tombstones": []
+      }
+    ]
+  },
+  "expect": {
+    "error": "LoadValidationError"
+  }
+}

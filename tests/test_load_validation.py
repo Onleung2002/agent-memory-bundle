@@ -106,6 +106,44 @@ def test_load_path_tolerates_missing_records_and_tombstones_keys():
     assert load([manifest]).records == []
 
 
+def test_load_missing_bundle_key_rejected_r3b2_a40():
+    # A-40 (SPEC 1.5, Isaac ruling 2026-12-16): bundle/bundle.id is the
+    # required ordering key on the load path — a manifest with no
+    # "bundle" object at all is rejected typed, tolerant reader or not.
+    manifest = _raw_bundle()
+    del manifest["bundle"]
+    assert_raises(LoadValidationError, load, [manifest])
+
+
+def test_load_missing_bundle_id_key_rejected_r3b2_a40():
+    # A-40: the "bundle" object without its "id" is equally rejected —
+    # there is no sort key, and no default is invented. Behavior mirror
+    # of scenario LOAD-15.
+    manifest = _raw_bundle()
+    manifest["bundle"] = {}
+    assert_raises(LoadValidationError, load, [manifest])
+
+
+def test_load_empty_string_bundle_id_rejected_r3b2_a40():
+    # A-40: an empty string is NOT accepted as a bundle.id substitute
+    # (min_len=1 on the id check; the id grammar would reject it too).
+    manifest = _raw_bundle()
+    manifest["bundle"]["id"] = ""
+    assert_raises(LoadValidationError, load, [manifest])
+
+
+def test_load_missing_mbcp_version_tolerated_r3b2_a40():
+    # A-40 second leg: the per-field boundary — a missing mbcp_version is
+    # tolerated by the load path (the build path still requires all four
+    # manifest keys; see test_build_path_requires_records_and_tombstones_keys).
+    # Behavior mirror of scenario LOAD-16.
+    record = syn_record("rec-a40", "synthetic body a40")
+    manifest = _raw_bundle(records=[record])
+    del manifest["mbcp_version"]
+    result = load([manifest])
+    assert [r["id"] for r in result.records] == ["rec-a40"]
+
+
 def _raw_tombstone(**overrides):
     tombstone = {
         "target_id": "rec-x",
