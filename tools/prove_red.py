@@ -700,17 +700,12 @@ CASES = [
         "patches": [
             (
                 "mbcp/bundle.py",
-                "    manifests = [check_manifest_on_load(m) for m in bundles]\n"
-                "    # deterministic order, content-digest tiebreak for duplicate bundle ids\n"
-                "    manifests.sort(key=lambda m: (m[\"bundle\"][\"id\"], canonical_sha256(m)))\n",
-                "    manifests = [check_manifest_on_load(m) for m in bundles]\n"
-                "    # deterministic order, content-digest tiebreak for duplicate bundle ids\n"
-                "    manifests.sort(key=lambda m: (m[\"bundle\"][\"id\"], canonical_sha256(m)))\n"
-                "    deduped = []\n"
-                "    for m in reversed(manifests):\n"
-                "        if not deduped or deduped[-1][\"bundle\"][\"id\"] != m[\"bundle\"][\"id\"]:\n"
-                "            deduped.append(m)\n"
-                "    manifests = list(reversed(deduped))\n",
+                '    manifests.sort(key=lambda m: (m["bundle"]["id"], canonical_sha256(m)))\n',
+                '    manifests = sorted(manifests, key=lambda m: (m["bundle"]["id"], canonical_sha256(m)))\n'
+                "    _by_id = {}\n"
+                "    for _m in manifests:\n"
+                '        _by_id[_m["bundle"]["id"]] = _m\n'
+                '    manifests = [m for m in manifests if m is _by_id[m["bundle"]["id"]]]\n',
             )
         ],
         "specs": [
