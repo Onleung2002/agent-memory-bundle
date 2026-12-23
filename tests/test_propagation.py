@@ -299,10 +299,18 @@ def test_import_rejects_unsorted_tombstone_digests_r3b2_a49():
         dest = _dest_service(tmp)
         _authorize(dest, forged)
         before = dest.journal_path.read_bytes() if dest.journal_path.exists() else b""
-        assert_raises(
-            PackValidationError,
-            import_propagation_pack, dest.root, forged, now=IMPORTED_AT,
-        )
+        try:
+            import_propagation_pack(dest.root, forged, now=IMPORTED_AT)
+        except PackValidationError as _err:
+            # A-49 named-gate attribution (verifier B F3, 2026-12-19):
+            # bind the pre-sorted gate's own diagnostic, not only the
+            # content-mismatch backstop.
+            assert "is not sorted" in str(_err), (
+                "rejection must carry the A-49 pre-sorted gate diagnostic, "
+                f"got: {_err}"
+            )
+        else:
+            raise AssertionError("expected PackValidationError")
         # nothing applied: journal untouched, record still present
         after = dest.journal_path.read_bytes() if dest.journal_path.exists() else b""
         assert before == after
