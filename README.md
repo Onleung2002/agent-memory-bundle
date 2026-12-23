@@ -7,7 +7,7 @@
 > **Try it:** pure Python 3.11+ stdlib, zero dependencies:
 > ```bash
 > python3 tools/run_tests.py        # 492 unit tests
-> python3 tools/run_scenarios.py    # 30 conformance scenarios
+> python3 tools/run_scenarios.py    # 34 conformance scenarios
 > ```
 > What makes it different: **provable deletion** (tombstone-first semantics, crash-safe receipts, cross-root propagation — GDPR Art.17-grade evidence, not a tombstone flag), **deterministic cross-bundle load** (budgeted, order-independent, digest-tie-broken), and a **suite that is itself the product** (rerunnable against any conforming implementation). Honest limits up front: artifacts are digest-chain-integrity only until L4 signing — see [SECURITY.md](SECURITY.md).
 
@@ -28,7 +28,7 @@
 git clone https://github.com/Onleung2002/agent-memory-bundle.git
 cd agent-memory-bundle
 python3 tools/run_tests.py         # 492 unit tests
-python3 tools/run_scenarios.py     # 30 conformance scenarios
+python3 tools/run_scenarios.py     # 34 conformance scenarios
 ```
 
 - 讀 [SPEC.md](SPEC.md)——尤其 §1（語意裁決）、§3a（公開 API 契約：`load` / `import_bundle` / `canonical_bytes`）。

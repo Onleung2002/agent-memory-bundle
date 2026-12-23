@@ -10,7 +10,7 @@
 | Code under test | `3637a6bad2b9f032889282ec3f6a40d5194462db`（R3-b1 F-A11 ed25519 hardening round；之後 commit 全屬 docs/merge packaging，唔影響 suite） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
 | Unit tests | **492 passed / 0 failed**（44 個 test 檔） |
-| Conformance scenarios | **30 passed / 0 failed**（30 個 YAML scenario 檔） |
+| Conformance scenarios | **34 passed / 0 failed**（34 個 YAML scenario 檔） |
 | 合計 | **526 deterministic cases，全部 passing** |
 | Runner exit 語意 | 任何 non-pass（fail 或 import error）令 runner exit 1 |
 
@@ -20,8 +20,8 @@
 
 ```bash
 python3 tools/run_tests.py         # 492 unit tests
-python3 tools/run_scenarios.py     # 30 conformance scenarios
-python3 tools/prove_red.py         # 34 mutation cases, each must turn red
+python3 tools/run_scenarios.py     # 34 conformance scenarios
+python3 tools/prove_red.py         # 38 mutation cases, each must turn red
 ```
 
 任何一個 runner exit 唔係 0 即代表有 non-pass。呢個 suite 對任何聲稱 conforming 嘅 implementation 可重跑——suite 本身係產品，唔係主 codebase 嘅內部測試。
@@ -75,7 +75,7 @@ MBCP 同 ACB 係**兩個唔同 Community Group** 嘅項目：ACB 係 W3C Agent C
 | `Code under test`（commit SHA） | run-level input pin | 兩邊都 pin 被測 artifact：本頁 pin 完整 commit SHA（`ec46a863ceecbd531bb4182e77bcf1352aa179db`），並同時記錄所對 SPEC 版本。 |
 | Suite/case id（unit test `test_*` 名／scenario `id`） | check id | per-check 對應。RESULTS.md 本頁只刊 aggregate 計數，無逐 check 清單；逐 check id 喺 `tests/test_*.py` 同 `tests/scenarios/*.yaml`（例如 `DEL-01`）同 runner 輸出。 |
 | Verdict（pass / fail） | per-check `state`（兩個 verdict states：`pass` / `fail`，見 [1] §1.1） | MBCP 只 emit `pass` / `fail`；詳見下方 Verdict states 聲明。 |
-| `Unit tests`／`Conformance scenarios` 計數＋`合計` | run roll-up count（見 [1] §5.1–5.2） | 本頁現值：443 passed / 0 failed（40 個 test 檔）、30 passed / 0 failed（30 個 YAML scenario 檔）、合計 473 deterministic cases（全部 passing）。MBCP 按 runner 分類計數；ACB roll-up 按 `state` 聚合，並要求完整 denominator。 |
+| `Unit tests`／`Conformance scenarios` 計數＋`合計` | run roll-up count（見 [1] §5.1–5.2） | 本頁現值：443 passed / 0 failed（40 個 test 檔）、34 passed / 0 failed（34 個 YAML scenario 檔）、合計 473 deterministic cases（全部 passing）。MBCP 按 runner 分類計數；ACB roll-up 按 `state` 聚合，並要求完整 denominator。 |
 | `Suite run 日期`（2026-12-09）／Python 版本（3.11+ stdlib，見「重跑方法」） | run-level environment | 只 map 本頁真實記載嘅日期同 Python 要求。**MBCP 現行無獨立 OS 欄、無獨立 duration 欄**，留白唔硬 map。 |
 | `SPEC 版本`；`Runner exit 語意` | —（無直接 reduced-shape 對應） | SPEC 版本同 runner exit code 係 MBCP 頁面自身欄位；ACB 嘅 checker identity／configuration binding 屬 evidence object 或 §5.5 proposed fixture 範疇，本節唔硬 map。 |
 
