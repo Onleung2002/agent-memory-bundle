@@ -719,11 +719,11 @@ CASES = [
         # tombstone. With all three checks gone, a re-signed top-level
         # field forgery (self-digest recomputed, service key, embedded
         # tombstone untouched) verifies ok — field-level forgery is
-        # invisible. NOTE: the pack-side leg of A-49 (tombstone_digests
-        # must arrive pre-sorted) has NO case this round: landing it
-        # breaks the existing pinned order-independence fixture
-        # (test_propagation.py::_reversed_pack feeds an unsorted digest
-        # list) — blocked and reported by the R3-b2 worker.
+        # invisible. (The pack-side leg of A-49 — tombstone_digests must
+        # arrive pre-sorted — is pinned by
+        # pack-tombstone-digests-silent-sort-restored below, landed once
+        # the R3-b2 maintainer ruling (a) reshaped the _reversed_pack
+        # fixture to feed a pre-sorted digest list.)
         "patches": [
             (
                 "mbcp/deletion.py",
@@ -740,6 +740,25 @@ CASES = [
         ],
         "specs": [
             "tests/test_deletion_durability.py::test_verify_receipt_rejects_top_level_mirror_mismatch_r3b2_a49",
+        ],
+    },
+    {
+        "name": "pack-tombstone-digests-silent-sort-restored",
+        # R3-b2 A-49 (SPEC 1.2.6): pack tombstone_digests must ARRIVE
+        # pre-sorted — restoring the old verifier-side silent sort lets a
+        # fully self-consistent pack with a mis-ordered digest list
+        # (pack_digest still binds the sorted list, integrity redone,
+        # re-signed with the source keypair) import cleanly, hiding
+        # non-canonical producers.
+        "patches": [
+            (
+                "mbcp/propagation.py",
+                '    listed = body["tombstone_digests"]\n',
+                '    listed = sorted(body["tombstone_digests"])\n',
+            )
+        ],
+        "specs": [
+            "tests/test_propagation.py::test_import_rejects_unsorted_tombstone_digests_r3b2_a49",
         ],
     },
 ]
