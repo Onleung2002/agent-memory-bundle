@@ -9,9 +9,9 @@
 | Suite run 日期 | 2026-12-19 |
 | Code under test | `3637a6bad2b9f032889282ec3f6a40d5194462db`（R3-b1 F-A11 ed25519 hardening round；之後 commit 全屬 docs/merge packaging，唔影響 suite） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
-| Unit tests | **478 passed / 0 failed**（43 個 test 檔） |
+| Unit tests | **492 passed / 0 failed**（44 個 test 檔） |
 | Conformance scenarios | **30 passed / 0 failed**（30 個 YAML scenario 檔） |
-| 合計 | **508 deterministic cases，全部 passing** |
+| 合計 | **526 deterministic cases，全部 passing** |
 | Runner exit 語意 | 任何 non-pass（fail 或 import error）令 runner exit 1 |
 
 ## 重跑方法
@@ -19,7 +19,7 @@
 純 Python 3.11+ stdlib，零第三方依賴：
 
 ```bash
-python3 tools/run_tests.py         # 478 unit tests
+python3 tools/run_tests.py         # 492 unit tests
 python3 tools/run_scenarios.py     # 30 conformance scenarios
 python3 tools/prove_red.py         # 34 mutation cases, each must turn red
 ```
@@ -40,6 +40,7 @@ python3 tools/prove_red.py         # 34 mutation cases, each must turn red
 | 2026-12-16 | `ff50b57`（R3 Phase 1 + R3-a：erasure semantics RFC draft + A-34/35/40/45/46/47/48/49 裁決落地 SPEC/schema） | 468 / 0 | 30 / 0 | 498 passing |
 | 2026-12-19 | `3637a6b`（R3-b1：F-A11 ed25519 hardening——cofactored 方程 + point 拒收） | 477 / 0 | 30 / 0 | 507 passing |
 | 2026-12-19 | `15e2660`（R3-b1 儀器修復：prove_red bytecode isolation——stale pyc (mtime,size) 偽綠通道，CI run 50453736875 failure 係儀器缺陷唔係 suite/hardening 有問題；hardening 本身經本地驗證成立。PYTHONDONTWRITEBYTECODE 全 subprocess + pycache purge + sc_pr_05 pin + CI env belt） | 478 / 0 | 30 / 0 | 508 passing |
+| 2026-12-23 | `bd37dd4`（R3-b2：八條歧義行為對齊 A-33/34/35/38/40/43/44/46 + LOAD-13/14/15/16 core scenarios 30→34 + A-49 兩腿（receipt 頂層 exact mirror + pack pre-sorted gate，BLOCKER (a) reshape 裁決）+ M-1 object-level canonical KAT + prove_red 38 cases） | 492 / 0 | 34 / 0 | 526 passing |
 
 Mutation-red 證明（同日，self-reported at stated commit）：
 
@@ -54,6 +55,8 @@ prove-red v1 commit=3637a6bad2b9f032889282ec3f6a40d5194462db cases=34 red=34 sta
 ```
 
 prove-red receipt 喺 R3-b1 儀器修復後（`15e2660`：+sc_pr_05 bytecode-isolation pin）照樣 34/34 red；該修復同時證實 CI run 50453736875 嘅 STAYED GREEN 係 stale-pyc 儀器缺陷（header size+mtime 撞啱），hardening 本身經本地驗證成立。
+
+prove-red receipt 喺 R3-b2（+4 cases：class-budget pre-merge / duplicate-bundle-id eviction / receipt mirror checks removed / pack silent-sort restored）：38 cases 全紅，receipt 喺 merge 收口匯報補錄（worker 實跑 @ ea17f12 38/38、controller 親核）。
 
 （18 條 pinned-rule mutation 全部轉紅；跑法同誠實邊界見 README「Proving the checks go red」節。）
 

@@ -1,0 +1,101 @@
+{
+  "id": "LOAD-14",
+  "spec_version": "0.1",
+  "level": "core",
+  "title": "duplicate bundle.id: both manifests load, canonical SHA-256 is the ordering key only (SPEC 1.1 A-35)",
+  "comment": "A-35 (SPEC 1.1, Isaac ruling 2026-12-16): manifests sharing one bundle.id ALL participate in the load; the content digest only forms the deterministic (bundle.id, canonical SHA-256) ordering key and never evicts a manifest. rec-1401 and rec-1402 come from two manifests with the SAME bundle id; both load, ordered by manifest digest (rec-1401 first). Mutation under test: keeping only the greatest-digest manifest loses the other record and goes red. Input-order independence is pinned by unit tests.",
+  "op": "load",
+  "input": {
+    "bundles": [
+      {
+        "bundle": {
+          "id": "sc-load-14"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-1401",
+            "kind": "fact",
+            "body": "synthetic body load14 from manifest one",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "d008a29116fc36ec1c1ae16480425ea18b9f93d66ef595477b5e85e6eba26f00"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      },
+      {
+        "bundle": {
+          "id": "sc-load-14"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-1402",
+            "kind": "fact",
+            "body": "synthetic body load14 from manifest two",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "82b3fde3c212cb2680129f016085345507c4737d5a19e329c6405a43accc26c1"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      }
+    ]
+  },
+  "expect": {
+    "record_ids": [
+      "rec-1401",
+      "rec-1402"
+    ],
+    "bodies": {
+      "rec-1401": "synthetic body load14 from manifest one",
+      "rec-1402": "synthetic body load14 from manifest two"
+    },
+    "digests_valid": true
+  }
+}

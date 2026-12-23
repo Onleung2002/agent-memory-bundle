@@ -277,6 +277,53 @@ def test_import_rejects_pack_digest_recomputed_over_wrong_set():
         assert dest.get_bundle("bundle-dest")["records"], "forged partial pack applied"
 
 
+def test_import_rejects_unsorted_tombstone_digests_r3b2_a49():
+    # R3-b2 A-49 (SPEC §1.2.6): tombstone_digests must ARRIVE pre-sorted.
+    # A mis-ordered list is a typed PackValidationError, not silently
+    # sorted into place by the verifier. The forgery is otherwise fully
+    # self-consistent (pack_digest still binds the SORTED digest list,
+    # integrity redone, re-signed with the source keypair), so the sorted
+    # gate is the ONLY check it can trip — restoring the old silent sort
+    # lets it import (that is the prove_red mutation for this pin).
+    with tempfile.TemporaryDirectory() as tmp:
+        pack = _pack(tmp)
+        from mbcp.attestation import load_keypair, sign_envelope
+        source_key = load_keypair(Path(tmp) / "source")
+        body = json.loads(json.dumps(pack["pack"]))
+        body["tombstone_digests"] = list(reversed(body["tombstone_digests"]))
+        artifact = {
+            "pack": body,
+            "integrity": {"algo": "sha256", "digest": canonical_sha256(body)},
+        }
+        forged = sign_envelope(artifact, source_key, body_field="pack")
+        dest = _dest_service(tmp)
+        _authorize(dest, forged)
+        before = dest.journal_path.read_bytes() if dest.journal_path.exists() else b""
+        try:
+            import_propagation_pack(dest.root, forged, now=IMPORTED_AT)
+        except PackValidationError as _err:
+            # A-49 named-gate attribution (verifier B F3, 2026-12-19):
+            # bind the pre-sorted gate's own diagnostic, not only the
+            # content-mismatch backstop.
+            assert "is not sorted" in str(_err), (
+                "rejection must carry the A-49 pre-sorted gate diagnostic, "
+                f"got: {_err}"
+            )
+        else:
+            raise AssertionError("expected PackValidationError")
+        # nothing applied: journal untouched, record still present
+        after = dest.journal_path.read_bytes() if dest.journal_path.exists() else b""
+        assert before == after
+        assert any(r["id"] == "rec-002" for r in dest.get_bundle("bundle-dest")["records"])
+
+        # positive control: the same pack with the digest list sorted
+        # imports cleanly, and the ack binds the same pack_digest
+        dest_ok = _dest_service(tmp, "dest-ok")
+        _authorize(dest_ok, pack)
+        ack_ok = import_propagation_pack(dest_ok.root, pack, now=IMPORTED_AT)
+        assert ack_ok["ack"]["pack_digest"] == pack["pack"]["pack_digest"]
+
+
 def test_import_rejects_missing_attestation():
     # UPDATED-PIN (M4 Round B): deleting the digest-chain attestation
     # block changes the signed body, so the signature layer rejects.
@@ -446,7 +493,14 @@ def _reversed_pack(pack, keypair):
     from mbcp.attestation import sign_envelope
     body = json.loads(json.dumps(pack["pack"]))
     body["tombstones"] = list(reversed(body["tombstones"]))
-    body["tombstone_digests"] = [canonical_sha256(t) for t in body["tombstones"]]
+    # A-49 (R3-b2): tombstone_digests must be pre-sorted on input, so the
+    # digest list is kept sorted here. 2026-12-19 maintainer-approved
+    # reshape: the pin under test is order-independence of the tombstones
+    # array (same state, same ack); the old fixture accidentally relied on
+    # import-time silent sorting of the digest list (removed in A-49).
+    body["tombstone_digests"] = sorted(
+        canonical_sha256(t) for t in body["tombstones"]
+    )
     artifact = {
         "pack": body,
         "integrity": {"algo": "sha256", "digest": canonical_sha256(body)},

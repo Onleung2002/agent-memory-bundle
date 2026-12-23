@@ -197,7 +197,16 @@ def _validate_pack(pack):
     # 1. every listed digest must match a tombstone, and every tombstone
     #    must be listed (the chain covers the WHOLE set, not a subset).
     computed = sorted(canonical_sha256(t) for t in body["tombstones"])
-    listed = sorted(body["tombstone_digests"])
+    # A-49 (SPEC §1.2.6, R3 Phase 2 ruling 2026-12-16): the field itself
+    # must arrive PRE-SORTED — a fail-closed typed rejection, not a silent
+    # verifier-side sort (the old sorted(...) silently repaired a
+    # mis-ordered list, hiding non-canonical producers).
+    listed = body["tombstone_digests"]
+    if listed != sorted(listed):
+        raise PackValidationError(
+            "tombstone_digests is not sorted (SPEC §1.2.6 A-49: the field "
+            "must arrive pre-sorted, not be sorted by the verifier)"
+        )
     if listed != computed:
         raise PackValidationError(
             "tombstone_digests do not match the pack tombstones "

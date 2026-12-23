@@ -21,7 +21,9 @@ from m2_helpers import DELETED_AT, OWNER
 
 import mbcp.deletion as deletion_module
 
-from mbcp import L1DeletionService, build_bundle, canonical_bytes, canonical_sha256, make_record, make_tombstone
+from mbcp import L1DeletionService, build_bundle, canonical_bytes, canonical_sha256, load_keypair, make_record, make_tombstone
+
+from mbcp.attestation import sign_envelope
 
 from syn import FIXED_TS
 
@@ -189,3 +191,42 @@ def test_all_tombstones_single_copy_roundtrips():
         assert len(merged) == 1
         assert merged[0]["reason"] == "synthetic erasure"
         assert merged[0]["derived_artifacts"] == ["emb:rec-002"]
+
+
+def test_verify_receipt_rejects_top_level_mirror_mismatch_r3b2_a49():
+    # A-49 (SPEC 1.2.6, Isaac ruling 2026-12-16): the receipt's TOP-LEVEL
+    # target_id / reason / derived_artifacts must EXACTLY mirror the
+    # embedded tombstone (exact mirror, not a subset). Each forgery
+    # re-signs with the service key, so the attestation verifies and
+    # sign_envelope recomputes a matching self-digest — the mirror checks
+    # are the only layer that can name the field-level forgery. The
+    # embedded tombstone, the journal and the removal evidence are all
+    # untouched.
+    with tempfile.TemporaryDirectory() as tmp:
+        service = _service(tmp)
+        receipt = service.delete(
+            "bundle-alpha", "rec-002", "synthetic erasure",
+            derived_artifacts=["chunk:rec-002:0"],
+        )
+        assert receipt["receipt"]["derived_artifacts"] == ["chunk:rec-002:0"]
+        key = load_keypair(service.root)
+
+        forgeries = [
+            ("target_id", lambda body: body.update(target_id="rec-777")),
+            ("reason", lambda body: body.update(reason="laundered reason")),
+            ("derived_artifacts", lambda body: body.update(derived_artifacts=[])),
+        ]
+        for field, mutate in forgeries:
+            forged = json.loads(json.dumps(receipt))
+            mutate(forged["receipt"])
+            forged = sign_envelope(
+                {"receipt": forged["receipt"], "integrity": forged["integrity"]},
+                key,
+                body_field="receipt",
+            )
+            check = service.verify_receipt(forged)
+            assert check["ok"] is False, (field, check)
+            assert any(
+                "match the embedded tombstone" in p
+                for p in check["problems"]
+            ), (field, check)

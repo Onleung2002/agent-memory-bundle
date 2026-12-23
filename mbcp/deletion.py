@@ -1514,6 +1514,16 @@ class L1DeletionService:
             and body["tombstone_digest"] != embedded_digest
         ):
             problems.append("tombstone_digest does not match the embedded tombstone")
+        # A-49 (SPEC 1.2.6, Isaac ruling 2026-12-16): the receipt's TOP-LEVEL
+        # target_id/reason/derived_artifacts must be an EXACT mirror of the
+        # embedded tombstone's fields (exact mirror, not a subset). A
+        # top-level field that diverges from the embedded tombstone is
+        # field-level forgery: without this check a rewritten top-level
+        # target_id would only surface as a misleading "no tombstone for
+        # target in journal" lookup miss (the journal lookup keys on the
+        # top-level field), never naming the actual inconsistency.
+        if body["target_id"] != body["tombstone"]["target_id"]:
+            problems.append("receipt target_id does not match the embedded tombstone")
         if body["reason"] != body["tombstone"]["reason"]:
             problems.append("receipt reason does not match the embedded tombstone")
         if body["derived_artifacts"] != body["tombstone"]["derived_artifacts"]:

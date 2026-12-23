@@ -1,0 +1,59 @@
+{
+  "id": "LOAD-16",
+  "spec_version": "0.1",
+  "level": "core",
+  "title": "load path tolerates a missing mbcp_version key (SPEC 1.5 A-40)",
+  "comment": "A-40 (SPEC 1.5, Isaac ruling 2026-12-16): the per-field boundary - bundle/bundle.id is required on load, but a missing mbcp_version is tolerated by the tolerant reader (the build path still requires all four manifest keys). The record loads normally.",
+  "op": "load",
+  "input": {
+    "bundles": [
+      {
+        "bundle": {
+          "id": "sc-load-16"
+        },
+        "records": [
+          {
+            "id": "rec-1601",
+            "kind": "fact",
+            "body": "synthetic body load16 survivor",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "949a56167f49cb897c122cd1b1a0c20c24c60b45abaa0894729ebf85bc4c8149"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      }
+    ]
+  },
+  "expect": {
+    "record_ids": [
+      "rec-1601"
+    ],
+    "bodies": {
+      "rec-1601": "synthetic body load16 survivor"
+    },
+    "digests_valid": true
+  }
+}

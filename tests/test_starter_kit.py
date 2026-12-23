@@ -33,8 +33,16 @@ MANIFEST_PATH = KIT / "KIT_MANIFEST.json"
 SNAPSHOT_DIR = KIT / "scenarios"
 REPO_SCENARIO_DIR = REPO_ROOT / "tests" / "scenarios"
 
-CORE_COUNT = 23
+# R3-b2 re-pin (declared): LOAD-13/14/15/16 joined the core tier, so the
+# repo-side core count moves 23 -> 27. The kit self-check runs the KIT
+# SNAPSHOT (starter_kit/scenarios/, 23 files) — that snapshot is out of
+# scope for this round (kit convergence is R3-c), so the self-check pins
+# keep their own SNAPSHOT_COUNT and test_sc_kit_31 (repo-core vs snapshot
+# set equality) is EXPECTED RED until the snapshot regen — see the R3-b2
+# worker report.
+CORE_COUNT = 27
 HARNESS_COUNT = 7
+SNAPSHOT_COUNT = 23
 
 
 def _run(cmd, env=None):
@@ -292,7 +300,7 @@ def test_sc_kit_20_selfcheck_reference_adapter_green():
         report = json.loads(report_path.read_text(encoding="utf-8"))
         section = report["self_check_with_declared_known_failures"]
         assert section["label"] == "self-check (with declared known-failures)"
-        assert section["passed"] == CORE_COUNT
+        assert section["passed"] == SNAPSHOT_COUNT
         assert section["failed"] == 0
         assert section["ok"] is True
         assert report["badge_eligible"]["eligible"] is True
@@ -303,7 +311,7 @@ def test_sc_kit_21_selfcheck_demo_adapter_fails_honestly():
     proc = _selfcheck(KIT / "adapter_demo.py")
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "shape-demo adapter" in proc.stdout
-    assert f"({CORE_COUNT} scenarios)" in proc.stdout
+    assert f"({SNAPSHOT_COUNT} scenarios)" in proc.stdout
     assert "22 failed" in proc.stdout
     assert "badge-eligible: no" in proc.stdout
 
