@@ -41,6 +41,7 @@ python3 tools/prove_red.py         # 38 mutation cases, each must turn red
 | 2026-12-19 | `3637a6b`（R3-b1：F-A11 ed25519 hardening——cofactored 方程 + point 拒收） | 477 / 0 | 30 / 0 | 507 passing |
 | 2026-12-19 | `15e2660`（R3-b1 儀器修復：prove_red bytecode isolation——stale pyc (mtime,size) 偽綠通道，CI run 50453736875 failure 係儀器缺陷唔係 suite/hardening 有問題；hardening 本身經本地驗證成立。PYTHONDONTWRITEBYTECODE 全 subprocess + pycache purge + sc_pr_05 pin + CI env belt） | 478 / 0 | 30 / 0 | 508 passing |
 | 2026-12-23 | `bd37dd4`（R3-b2：八條歧義行為對齊 A-33/34/35/38/40/43/44/46 + LOAD-13/14/15/16 core scenarios 30→34 + A-49 兩腿（receipt 頂層 exact mirror + pack pre-sorted gate，BLOCKER (a) reshape 裁決）+ M-1 object-level canonical KAT + prove_red 38 cases） | 492 / 0 | 34 / 0 | 526 passing |
+| 2026-12-23 | `307e14e`（R3-b2 收口補錄：CI run 51349155195 failure 誠實記錄——① guard 數字錯：首輪 sweep 喺全套未真綠前用推算數字（491 推算 vs 492 實數、scenario 30 未更新），maintainer 程序改死「全套真綠→inventory 生成數→寫 docs→guard 驗→先 push」；② kit_31 程序矛盾：snapshot regen 推遲 R3-c 但 CI gate 要全套綠——maintainer 批 snapshot sync 提前（四檔純複製 + KIT_MANIFEST 機器重算 + sc_kit_21 pin 改衍生數），R3-c 其餘照做） | 492 / 0 | 34 / 0 | 526 passing |
 
 Mutation-red 證明（同日，self-reported at stated commit）：
 
