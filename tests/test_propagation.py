@@ -446,7 +446,14 @@ def _reversed_pack(pack, keypair):
     from mbcp.attestation import sign_envelope
     body = json.loads(json.dumps(pack["pack"]))
     body["tombstones"] = list(reversed(body["tombstones"]))
-    body["tombstone_digests"] = [canonical_sha256(t) for t in body["tombstones"]]
+    # A-49 (R3-b2): tombstone_digests must be pre-sorted on input, so the
+    # digest list is kept sorted here. 2026-12-19 maintainer-approved
+    # reshape: the pin under test is order-independence of the tombstones
+    # array (same state, same ack); the old fixture accidentally relied on
+    # import-time silent sorting of the digest list (removed in A-49).
+    body["tombstone_digests"] = sorted(
+        canonical_sha256(t) for t in body["tombstones"]
+    )
     artifact = {
         "pack": body,
         "integrity": {"algo": "sha256", "digest": canonical_sha256(body)},
