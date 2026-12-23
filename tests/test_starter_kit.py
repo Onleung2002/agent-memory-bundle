@@ -42,7 +42,7 @@ REPO_SCENARIO_DIR = REPO_ROOT / "tests" / "scenarios"
 # worker report.
 CORE_COUNT = 27
 HARNESS_COUNT = 7
-SNAPSHOT_COUNT = 23
+SNAPSHOT_COUNT = 27
 
 
 def _run(cmd, env=None):
@@ -312,7 +312,20 @@ def test_sc_kit_21_selfcheck_demo_adapter_fails_honestly():
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "shape-demo adapter" in proc.stdout
     assert f"({SNAPSHOT_COUNT} scenarios)" in proc.stdout
-    assert "22 failed" in proc.stdout
+    # fail count derived from the snapshot size minus the scenarios the
+    # shape-demo can honestly pass (LOAD-03/14/16 canonical-only legs) -
+    # never hand-copied, so the pin tracks the snapshot mechanically
+    # (R3-b2 close-out: snapshot sync pulled forward from R3-c, maintainer
+    # approved 2026-12-23)
+    import re as _re
+    _m = _re.search(r"(\d+) failed", proc.stdout)
+    assert _m, proc.stdout[-400:]
+    _failed = int(_m.group(1))
+    assert _failed == SNAPSHOT_COUNT - 3, (
+        f"demo adapter failed {_failed}, expected SNAPSHOT_COUNT-3 "
+        f"({SNAPSHOT_COUNT - 3}) - the shape-demo passes exactly the three "
+        "canonical-only scenarios (LOAD-03/14/16)"
+    )
     assert "badge-eligible: no" in proc.stdout
 
 

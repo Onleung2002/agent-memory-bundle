@@ -1,0 +1,132 @@
+{
+  "id": "LOAD-13",
+  "spec_version": "0.1",
+  "level": "core",
+  "title": "class budget counts merge winners only: digest-failed copy and merge loser declaring max_chars=1 do not clamp (SPEC 1.1 A-34)",
+  "comment": "A-34 (SPEC 1.1, Isaac ruling 2026-12-16): the effective class budget is the MIN max_chars over merge WINNERS only, after policy exclusion, integrity verification and duplicate merge. The digest-failed copy (max_chars=1) drops into dropped_ids; the merge loser (max_chars=1, mixed first/last group, loses the greatest-canonical-SHA-256 tiebreak to the winner) leaves no budget trace. Budget = 64, so the winner's 60-char body loads verbatim. A tombstoned record declaring max_chars=1 in the same class (unit test) is likewise excluded before the budget. Mutation under test: counting pre-merge copies for the class min makes the budget 1 and the winner silently disappears.",
+  "op": "load",
+  "input": {
+    "bundles": [
+      {
+        "bundle": {
+          "id": "sc-load-13-a"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-w13",
+            "kind": "fact",
+            "body": "synthetic body load13 winner sixty chars 0123456789abcdefghi",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "380f6448ae5a4997e2643c838e0c7a94aabfcdd057f9411ef108d511eecca2a7"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 64,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-w13",
+            "kind": "fact",
+            "body": "synthetic body load13 CORRUPTED copy",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 1,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      },
+      {
+        "bundle": {
+          "id": "sc-load-13-b"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-w13",
+            "kind": "fact",
+            "body": "synthetic body load13 loser copy candidate 0001",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "333a65287da848d1f71f110aeeabd52fcd8debd674bf935b9769eaa0c574631b"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 1,
+                "on_budget_exceed": "skip",
+                "merge": "append_last_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      }
+    ]
+  },
+  "expect": {
+    "record_ids": [
+      "rec-w13"
+    ],
+    "bodies": {
+      "rec-w13": "synthetic body load13 winner sixty chars 0123456789abcdefghi"
+    },
+    "dropped_ids": [
+      "rec-w13"
+    ],
+    "digests_valid": true
+  }
+}
