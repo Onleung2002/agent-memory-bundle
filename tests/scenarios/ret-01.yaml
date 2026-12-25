@@ -1,0 +1,50 @@
+{
+  "id": "RET-01",
+  "spec_version": "0.1",
+  "level": "harness",
+  "title": "retention_window: verifier recomputes due_date from trigger + duration (grade recomputed)",
+  "op": "retention",
+  "input": {
+    "now": "2026-11-15T00:00:00Z",
+    "base_time": "2026-11-01T00:00:00Z",
+    "bundles": [
+      {
+        "bundle": {
+          "id": "ret-01-b1"
+        },
+        "mbcp_version": "0.1",
+        "records": [],
+        "tombstones": [],
+        "retention_window": {
+          "trigger": {
+            "type": "record_created"
+          },
+          "duration": {
+            "number": 30,
+            "unit": "days",
+            "none": false
+          },
+          "deadline_type": "relative_offset",
+          "disposition": "erase",
+          "confirmation_period": {
+            "number": 7,
+            "unit": "days"
+          },
+          "due_date": "2026-12-01T00:00:00Z",
+          "confirmation_due_date": "2026-12-08T00:00:00Z"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "retention": {
+      "ret-01-b1": {
+        "ok": true,
+        "evidence_grade": "recomputed",
+        "due_date": "2026-12-01T00:00:00Z",
+        "due_date_match": true,
+        "overdue": false
+      }
+    }
+  }
+}
