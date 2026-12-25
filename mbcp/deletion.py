@@ -130,7 +130,16 @@ from .attestation import (
     ensure_keypair,
     sign_envelope,
 )
-from .bundle import make_tombstone, validate_bundle, validate_tombstone
+from .bundle import (
+    ERASURE_PRECONDITION_FIELDS,
+    _check_erasure_class_block,
+    _nonempty_str,
+    make_tombstone,
+    retention_overdue,
+    validate_bundle,
+    validate_tombstone,
+    verify_retention_window as _verify_retention_window,
+)
 from .canonical import (
     NonFiniteConstantError,
     canonical_bytes,
@@ -154,6 +163,47 @@ L1_LIMITATIONS = [
     "not an L4 erasure certificate, and third-party verification requires "
     "an out-of-band pubkey anchor for the embedded key.",
 ]
+
+# R3-b3 conditional limitation lines (SPEC 1.2.9 / 1.2.11), appended by
+# build_receipt when the corresponding block is declared. The exact
+# wording is pinned by tests: verify_receipt matches the policy_evaluation
+# line by needle, not by position.
+POLICY_EVALUATION_LIMITATION = (
+    "Automated execution under basis='policy_evaluation' (SPEC 1.2.11 / "
+    "1.3.1): GDPR Art. 22-style human-intervention and appeal-safeguard "
+    "availability is DECLARED by the executing root; this receipt does not "
+    "independently verify it."
+)
+ACTOR_VISIBILITY_LIMITATION = (
+    "actors/witness_refs embed actor key identifiers (SPEC 1.2.11 privacy "
+    "note): actor key observability — declared attribution may expose "
+    "operator key linkage; consider minimization before publishing the "
+    "artifact."
+)
+
+# Journal replay chain convention (SPEC 1.2.11 leaves the exact preimage
+# undefined; R3-b3 pins it deterministically — see verify_journal_replay):
+# the genesis prev_digest is the SHA-256 of the empty byte string, and
+# each line's chain_digest is the canonical SHA-256 of
+# {"prev_digest": <prev chain_digest>, "tombstone": <the tombstone
+# without its journal_pos field>} (journal_pos must be excluded — a
+# digest can never cover itself).
+_JOURNAL_GENESIS_PREV_DIGEST = hashlib.sha256(b"").hexdigest()
+
+# The erasure-property verdict vocabulary (SPEC 1.2.10, A-45 PINNED):
+# five states, cause required for not-exercised/inconclusive/void, and
+# the A-45 rule — a property whose required evidence is absent MUST be
+# not-exercised or void with a cause, NEVER pass.
+PROPERTY_VERDICTS = {"pass", "fail", "not-exercised", "inconclusive", "void"}
+_EPR_PROPERTIES = (
+    ("P1", "served-absent"),
+    ("P2", "tombstone-listed"),
+    ("P3", "receipt-valid"),
+    ("P4", "supersession-chain-intact"),
+    ("P5", "derived-cleared"),
+    ("P6", "anchor-current"),
+    ("P7", "no-resurrection-under-restore"),
+)
 
 
 class DeletionError(ValueError):
@@ -202,8 +252,104 @@ class LockTimeoutError(DeletionError):
     """
 
 
+class RetentionRejectedError(DeletionError):
+    """Retention-discipline write-boundary rejection (SPEC 1.3.1 / 3.1).
+
+    Raised when a deletion or bundle write would violate the single live
+    retention schedule: deleting a record whose bundle carries an active
+    hold (``hold.active == true`` — a held record must never be
+    destroyed), deleting under ``disposition == retain_permanently``, or
+    re-putting a bundle id whose live ``retention_window`` differs from
+    the one already on disk (the single-schedule discipline: one id, one
+    live schedule; the second live schedule is rejected at the build
+    path, never arbitrated).
+    """
+
+
 LOCK_FILE_NAME = ".mbcp.lock"
 DEFAULT_LOCK_TIMEOUT = 10.0
+
+
+def verify_journal_replay(tombstones):
+    """Third-party monotonic replay of a tombstone journal (SPEC 1.2.11).
+
+    ``tombstones`` is the ORDERED journal content (raw lines in write
+    order — e.g. ``L1DeletionService.journal_tombstones()``). Tombstones
+    MAY carry ``journal_pos {line, prev_digest, chain_digest}``; when
+    they do, a verifier replays the sequence to detect rollback (a
+    dropped/reordered line: 缺號) or chain inconsistency
+    (``chain_digest`` 不符).
+
+    Replay rules (deterministic; the SPEC leaves the exact chain
+    preimage undefined, so R3-b3 pins it — flagged in the worker
+    report):
+
+    - no line carries journal_pos -> nothing to replay, ok (the field is
+      optional instrumentation);
+    - SOME but not all lines carry it -> replay is impossible over a
+      partially instrumented journal: a problem (fail-closed);
+    - every line carries it -> the given order must show lines exactly
+      1..N (a gap or reorder is a rollback: 缺號), each ``prev_digest``
+      must equal the previous line's chain_digest (line 1's must equal
+      the genesis value, the SHA-256 of the empty byte string), and each
+      ``chain_digest`` must equal
+      ``canonical_sha256({"prev_digest": prev, "tombstone": <line
+      without journal_pos>})``.
+
+    Rollback rejection is a VERIFY-path signal: it maps to property-level
+    ``void`` verdicts (§1.2.10/§1.2.11) in
+    :meth:`L1DeletionService.erasure_property_report`, never to a
+    load-level rejection — load-level behaviour for journal_pos-carrying
+    data is unchanged (a well-formed journal_pos is ordinary data).
+    Returns ``{"ok": bool, "problems": [...]}``.
+    """
+    problems = []
+    if not isinstance(tombstones, list):
+        return {"ok": False, "problems": ["journal is not a tombstone list"]}
+    marked = [
+        tombstone
+        for tombstone in tombstones
+        if isinstance(tombstone, dict) and tombstone.get("journal_pos") is not None
+    ]
+    if not marked:
+        return {"ok": True, "problems": []}
+    if len(marked) != len(tombstones):
+        problems.append(
+            "partial journal_pos coverage: some journal lines carry "
+            "journal_pos and some do not — monotonic replay is undefined "
+            "over a partially instrumented journal (SPEC 1.2.11)"
+        )
+        return {"ok": False, "problems": problems}
+    previous_chain = _JOURNAL_GENESIS_PREV_DIGEST
+    for index, tombstone in enumerate(tombstones, 1):
+        position = tombstone["journal_pos"]
+        if position["line"] != index:
+            problems.append(
+                f"journal replay gap at line {index}: journal_pos.line is "
+                f"{position['line']} (missing or reordered lines = "
+                "rollback, SPEC 1.2.11)"
+            )
+            continue
+        if position["prev_digest"] != previous_chain:
+            problems.append(
+                f"journal replay chain break at line {index}: prev_digest "
+                "does not match the previous line's chain_digest "
+                "(rollback, SPEC 1.2.11)"
+            )
+        preimage = {
+            key: value for key, value in tombstone.items() if key != "journal_pos"
+        }
+        expected_chain = canonical_sha256(
+            {"prev_digest": position["prev_digest"], "tombstone": preimage}
+        )
+        if position["chain_digest"] != expected_chain:
+            problems.append(
+                f"journal replay chain_digest mismatch at line {index}: "
+                "the recorded chain_digest does not recompute from "
+                "prev_digest + tombstone (SPEC 1.2.11)"
+            )
+        previous_chain = position["chain_digest"]
+    return {"ok": not problems, "problems": problems}
 
 
 def _norm_id(value):
@@ -405,6 +551,7 @@ def build_receipt(
     supersedes=None,
     inventory=None,
     keypair,
+    schedule_digest=None,
 ):
     """Build a schema-valid, L4-attested L1 receipt dict (with self-digest).
 
@@ -440,9 +587,28 @@ def build_receipt(
     receipts for the same target issued in the same second with different
     tombstone generations (e.g. ``derived_artifacts`` grew) must not
     collide on one file.
+
+    R3-b3 (SPEC 1.2.9 / 1.2.11 / 1.3.1): the receipt body mirrors every
+    optional block the embedded tombstone declares (``erasure_class``,
+    ``erasure_preconditions``, ``actors``, ``change_reason``,
+    ``journal_pos``, ``witness_refs`` — all root-signed, so a class
+    declaration bound here is the executing root's own; client-side
+    assertions outside the signed envelope are never adopted by the
+    verify path). The blocks are runtime-checked before signing, the
+    single executor MUST be the signing root (L2+ binding), and
+    conditional limitation lines are appended: the §1.2.9 declared-but-
+    not-verified downgrade for preconditions, the §1.2.11 GDPR Art. 22
+    declaration for automated ``policy_evaluation`` executions, and the
+    §1.2.11 actor-key-observability privacy note. ``schedule_digest``
+    (hex64, optional) pins the fixed-on-apply retention_window schedule
+    the deletion acted under (SPEC 1.3.1); verify_receipt checks it
+    against the bundle manifest's window.
     """
     issued_at = issued_at or utc_now()
     target_id = tombstone["target_id"]
+    # Runtime cross-field checks BEFORE anything is signed (typed reject;
+    # an unsigned or self-contradictory declaration must never build).
+    _check_erasure_class_block(tombstone, "$.tombstone", ReceiptValidationError)
     tombstone_digest = canonical_sha256(tombstone)
     id_preimage = {
         "bundle_id": bundle_id,
@@ -456,6 +622,7 @@ def build_receipt(
         canonical_bytes(id_preimage)
     ).hexdigest()[:16]
     bundle_set = sorted(inventory or [])
+    limitations = list(L1_LIMITATIONS)
     body = {
         "id": receipt_id,
         "spec_version": "0.1",
@@ -478,8 +645,43 @@ def build_receipt(
         # L1 cannot prove L3: recorded, not verified. Never flip this in L1.
         "derived_artifacts_verified": False,
         "propagation": {"propagated_to": []},
-        "limitations": list(L1_LIMITATIONS),
+        "limitations": limitations,
     }
+    for key in (
+        "erasure_class",
+        "erasure_preconditions",
+        "actors",
+        "change_reason",
+        "journal_pos",
+        "witness_refs",
+    ):
+        if key in tombstone:
+            body[key] = tombstone[key]
+    if schedule_digest is not None:
+        body["schedule_digest"] = schedule_digest
+    if body.get("actors"):
+        executor = [a for a in body["actors"] if a["role"] == "executor"]
+        if executor and executor[0]["who"]["key_id"] != keypair.key_id:
+            raise ReceiptValidationError(
+                "actors.executor.who.key_id does not match the signing "
+                "root key (SPEC 1.2.11: at L2+ the executor must "
+                "correspond to the signing root key)"
+            )
+    if body.get("actors") and any(
+        actor.get("basis") == "policy_evaluation" for actor in body["actors"]
+    ):
+        limitations.append(POLICY_EVALUATION_LIMITATION)
+    if body.get("erasure_class") and body.get("erasure_preconditions") is not None:
+        unverified = ERASURE_PRECONDITION_FIELDS[body["erasure_class"]]
+        limitations.append(
+            f"erasure_class {body['erasure_class']!r} preconditions are "
+            "DECLARED by the executing root, not independently verified "
+            "(SPEC 1.2.9 downgrade rule: evidence_grade stays "
+            f"'declared'): {', '.join(unverified)}."
+        )
+    if body.get("actors") or body.get("witness_refs"):
+        limitations.append(ACTOR_VISIBILITY_LIMITATION)
+    _check_erasure_class_block(body, "$.receipt", ReceiptValidationError)
     if supersedes is not None:
         body["supersedes"] = supersedes
     envelope = {
@@ -609,6 +811,45 @@ class L1DeletionService:
                     f"{existing_id!r}; refusing to overwrite it with "
                     f"{bundle_id!r} (remove or rename the file deliberately)"
                 )
+            # Single-schedule discipline (SPEC 1.3.1): one id carries at
+            # most ONE live retention_window. Re-putting the same bundle
+            # id whose DEFINITIONAL schedule fields (trigger / duration /
+            # deadline_type / disposition / statutory_ref) differ is a
+            # second live schedule for the id and is rejected at the
+            # build path — never arbitrated. Annotation/state fields
+            # (hold state, overdue markers, fixed due dates,
+            # obligation_ref) may evolve on re-put: they annotate the
+            # same schedule, they do not define a new one. An identical
+            # definitional core re-put is idempotent.
+            incoming_window = manifest.get("retention_window")
+            existing_window = existing.get("retention_window")
+            if isinstance(incoming_window, dict) and isinstance(existing_window, dict):
+                definitional = (
+                    "trigger",
+                    "duration",
+                    "deadline_type",
+                    "disposition",
+                    "statutory_ref",
+                )
+
+                def _core(window):
+                    return canonical_sha256(
+                        {
+                            key: window[key]
+                            for key in definitional
+                            if key in window
+                        }
+                    )
+
+                if _core(existing_window) != _core(incoming_window):
+                    raise RetentionRejectedError(
+                        f"bundle {bundle_id!r} already carries a live "
+                        "retention_window with different definitional "
+                        "fields (trigger/duration/deadline_type/"
+                        "disposition); a second live schedule for the "
+                        "same id is rejected (SPEC 1.3.1 single-schedule "
+                        "discipline)"
+                    )
         _atomic_write(path, canonical_bytes(manifest))
         return path
 
@@ -896,6 +1137,13 @@ class L1DeletionService:
         derived_artifacts=(),
         now=None,
         lock_timeout=DEFAULT_LOCK_TIMEOUT,
+        erasure_class=None,
+        erasure_preconditions=None,
+        actors=None,
+        change_reason=None,
+        journal_pos=None,
+        witness_refs=None,
+        schedule_digest=None,
     ):
         """Delete ``target_id`` from the service root (L1), returning the receipt.
 
@@ -934,6 +1182,26 @@ class L1DeletionService:
         inventory (audit §13) — the sorted set of bundle ids present in
         the root at delete time — so the receipt binds to the exact store
         SET, not only to the removed records.
+
+        Retention boundary (SPEC 3.1 enforcement point 1): a record whose
+        bundle carries ``retention_window.hold.active == true`` or
+        ``disposition == retain_permanently`` is NEVER destroyed — the
+        delete is refused with the typed :class:`RetentionRejectedError`
+        before any durable mutation.
+
+        R3-b3 declaration blocks (SPEC 1.2.9 / 1.2.11): ``erasure_class``,
+        ``erasure_preconditions``, ``actors``, ``change_reason``,
+        ``journal_pos`` and ``witness_refs`` are the executing root's
+        optional declaration channel — validated and recorded on the
+        tombstone (and mirrored, root-signed, into the receipt) when a NEW
+        tombstone generation is created; a merged existing generation keeps
+        its original declaration (new declarations are not spliced into an
+        old generation — issue them with a fresh delete after
+        resuscitation). On the idempotent retry path the declaration
+        kwargs are ignored: the existing immutable receipt is returned
+        unchanged. ``schedule_digest`` (hex64, optional) pins the
+        fixed-on-apply retention_window schedule the deletion acted under
+        (SPEC 1.3.1) into the receipt body.
         """
         with self._root_lock(lock_timeout):
             return self._delete_locked(
@@ -942,6 +1210,35 @@ class L1DeletionService:
                 reason,
                 derived_artifacts=derived_artifacts,
                 now=now,
+                erasure_class=erasure_class,
+                erasure_preconditions=erasure_preconditions,
+                actors=actors,
+                change_reason=change_reason,
+                journal_pos=journal_pos,
+                witness_refs=witness_refs,
+                schedule_digest=schedule_digest,
+            )
+
+    def _enforce_retention_boundary(self, bundle_id, manifest):
+        """SPEC 3.1 enforcement point 1 — a held record must never be
+        destroyed. Refuses (typed, before any durable mutation) a delete
+        whose named bundle carries an active hold or a permanent-retention
+        disposition."""
+        window = manifest.get("retention_window")
+        if not isinstance(window, dict):
+            return
+        hold = window.get("hold")
+        if isinstance(hold, dict) and hold.get("active") is True:
+            raise RetentionRejectedError(
+                f"bundle {bundle_id!r}: retention_window.hold.active is "
+                f"true (mandate {hold.get('mandate')!r}); refusing to "
+                "delete — a held record must never be destroyed "
+                "(SPEC 1.3.1 / 3.1)"
+            )
+        if window.get("disposition") == "retain_permanently":
+            raise RetentionRejectedError(
+                f"bundle {bundle_id!r}: retention_window.disposition is "
+                "'retain_permanently'; refusing to delete (SPEC 1.3.1 / 3.1)"
             )
 
     def _delete_locked(
@@ -952,6 +1249,13 @@ class L1DeletionService:
         *,
         derived_artifacts=(),
         now=None,
+        erasure_class=None,
+        erasure_preconditions=None,
+        actors=None,
+        change_reason=None,
+        journal_pos=None,
+        witness_refs=None,
+        schedule_digest=None,
     ):
         """Locked body of :meth:`delete` (runs under the root advisory lock)."""
         # Both ids flow into canonical_bytes (receipt id preimage,
@@ -967,7 +1271,10 @@ class L1DeletionService:
                     f"{label} {value!r} is not encodable UTF-8: {err}"
                 ) from err
 
-        self.get_bundle(bundle_id)  # unknown bundle is an error, not a no-op
+        manifest = self.get_bundle(bundle_id)  # unknown bundle is an error, not a no-op
+        # SPEC 3.1 enforcement point 1 — BEFORE any durable mutation: a
+        # held (or permanently retained) record must never be destroyed.
+        self._enforce_retention_boundary(bundle_id, manifest)
 
         # The whole-root scan/validate runs BEFORE any journal append:
         # every manifest is validated up front, so a hostile or corrupt
@@ -997,7 +1304,7 @@ class L1DeletionService:
         if not present:
             return self._delete_with_nothing_present(
                 bundle_id, target_id, journal_entries, now=now,
-                inventory=store_inventory,
+                inventory=store_inventory, schedule_digest=schedule_digest,
             )
 
         # 1. durable tombstone FIRST — a crash below can only over-delete.
@@ -1019,6 +1326,12 @@ class L1DeletionService:
                 reason,
                 deleted_at=now or self._clock(),
                 derived_artifacts=derived_artifacts,
+                erasure_class=erasure_class,
+                erasure_preconditions=erasure_preconditions,
+                actors=actors,
+                change_reason=change_reason,
+                journal_pos=journal_pos,
+                witness_refs=witness_refs,
             )
         # Audit HIGH#1 (Repro B): the tombstone we embed in the evidence
         # and the receipt MUST be durable in the journal. A MERGED
@@ -1086,6 +1399,7 @@ class L1DeletionService:
             now=now,
             reissue_on_id_collision=True,
             inventory=store_inventory,
+            schedule_digest=schedule_digest,
         )
 
     def _ensure_journal_tombstone(self, tombstone, journal_entries):
@@ -1099,7 +1413,7 @@ class L1DeletionService:
         if not any(t == tombstone for t in journal_entries):
             self._append_journal(tombstone)
 
-    def _delete_with_nothing_present(self, bundle_id, target_id, journal_entries, *, now=None, inventory=None):
+    def _delete_with_nothing_present(self, bundle_id, target_id, journal_entries, *, now=None, inventory=None, schedule_digest=None):
         """Handle a delete whose target is already absent from every bundle."""
         if not journal_entries:
             raise UnknownTargetError(
@@ -1122,7 +1436,7 @@ class L1DeletionService:
                 self._ensure_journal_tombstone(tombstone, journal_entries)
                 return self._reissue_receipt(
                     bundle_id, target_id, existing, tombstone, now=now,
-                    inventory=inventory,
+                    inventory=inventory, schedule_digest=schedule_digest,
                 )
             raise DeletionIncompleteError(
                 f"existing receipt for {target_id!r} does not verify "
@@ -1139,7 +1453,8 @@ class L1DeletionService:
                 "recorded; refusing to issue a receipt"
             )
         return self._write_receipt(
-            bundle_id, tombstone, removed, now=now, inventory=inventory
+            bundle_id, tombstone, removed, now=now, inventory=inventory,
+            schedule_digest=schedule_digest,
         )
 
     def _underreport_due_to_growth(self, receipt):
@@ -1165,7 +1480,7 @@ class L1DeletionService:
         known = recorded | recovered
         return claimed <= known and known > claimed
 
-    def _reissue_receipt(self, bundle_id, target_id, old_receipt, tombstone, *, now=None, inventory=None):
+    def _reissue_receipt(self, bundle_id, target_id, old_receipt, tombstone, *, now=None, inventory=None, schedule_digest=None):
         """Write a fresh receipt superseding ``old_receipt`` (SPEC 1.2.2).
 
         The new receipt names EVERY removal known to the service root for
@@ -1183,6 +1498,7 @@ class L1DeletionService:
             supersedes=old_receipt["integrity"]["digest"],
             inventory=inventory,
             keypair=self._attestation_keypair(),
+            schedule_digest=schedule_digest,
         )
         self._self_check(receipt)
         path = self.receipts_dir / f"{receipt['receipt']['id']}.json"
@@ -1216,6 +1532,7 @@ class L1DeletionService:
         now=None,
         reissue_on_id_collision=False,
         inventory=None,
+        schedule_digest=None,
     ):
         """Write a freshly built receipt, self-checked (audit HIGH#2).
 
@@ -1237,6 +1554,7 @@ class L1DeletionService:
         receipt = build_receipt(
             bundle_id, tombstone, removed_records, issued_at=now or self._clock(),
             inventory=inventory, keypair=self._attestation_keypair(),
+            schedule_digest=schedule_digest,
         )
         path = self.receipts_dir / f"{receipt['receipt']['id']}.json"
         if reissue_on_id_collision and path.exists():
@@ -1250,7 +1568,7 @@ class L1DeletionService:
                 )
             return self._reissue_receipt(
                 bundle_id, target_id, tail, tombstone, now=now,
-                inventory=inventory,
+                inventory=inventory, schedule_digest=schedule_digest,
             )
         self._self_check(receipt)
         _atomic_write(path, canonical_bytes(receipt))
@@ -1740,8 +2058,436 @@ class L1DeletionService:
                         f"missing bundle ids {missing}"
                     )
 
+        # R3-b3 verification additions (SPEC 1.2.9 / 1.2.11 / 1.3.1). All
+        # are problem-level (fail-closed) checks; none changes the binary
+        # load/verify contract.
+        self._verify_declaration_blocks(receipt, body, problems)
+
         return {
             "ok": not problems,
             "problems": problems,
             "receipt_id": body["id"],
         }
+
+    def _verify_declaration_blocks(self, receipt, body, problems):
+        """Runtime cross-field rules for the optional declaration blocks
+        a receipt body carries (SPEC 1.2.9 / 1.2.11 / 1.3.1) — the
+        verify-path counterpart of the build-path typed rejects:
+
+        - both the receipt body and its embedded tombstone are block-
+          checked (schema shapes, enums, exactly-one executor,
+          per-class preconditions);
+        - ``erasure_class`` exact-mirrors the embedded tombstone (A-49
+          discipline extended to the class declaration);
+        - the single executor must correspond to the signing root key
+          (L2+ binding): ``executor.who.key_id == key_id`` of the
+          embedded attestation key;
+        - automated policy execution (actor basis ``policy_evaluation``)
+          must cite the obligation — the bundle manifest's
+          ``retention_window.obligation_ref`` — and the receipt
+          ``limitations`` must carry the GDPR Art. 22-style declaration;
+        - ``schedule_digest`` (fixed-on-apply, SPEC 1.3.1) must equal the
+          canonical SHA-256 of the bundle manifest's retention_window.
+        """
+        for label, block in (
+            ("receipt body", body),
+            ("embedded tombstone", body["tombstone"]),
+        ):
+            try:
+                _check_erasure_class_block(block, f"$.receipt ({label})", ValueError)
+            except ValueError as err:
+                problems.append(str(err))
+        if body.get("erasure_class") != body["tombstone"].get("erasure_class"):
+            problems.append(
+                "receipt erasure_class does not match the embedded tombstone"
+            )
+        if body.get("actors"):
+            executor = [
+                actor for actor in body["actors"] if actor["role"] == "executor"
+            ]
+            if (
+                executor
+                and _nonempty_str(executor[0]["who"].get("key_id"))
+                and executor[0]["who"]["key_id"] != body["key_id"]
+            ):
+                problems.append(
+                    "actors.executor.who.key_id does not match the signing "
+                    "root key (SPEC 1.2.11 L2+ binding)"
+                )
+        policy_actor = any(
+            actor.get("basis") == "policy_evaluation"
+            for actor in (body.get("actors") or [])
+            + (body["tombstone"].get("actors") or [])
+        )
+        manifest_window = None
+        bundle_manifest_path = self.bundle_path(body["bundle_id"])
+        if bundle_manifest_path.exists():
+            try:
+                bundle_manifest = json_loads_strict(
+                    bundle_manifest_path.read_text(encoding="utf-8")
+                )
+                if isinstance(bundle_manifest, dict):
+                    manifest_window = bundle_manifest.get("retention_window")
+            except (OSError, ValueError):
+                problems.append(
+                    "bundle manifest unreadable for retention_window checks"
+                )
+        if policy_actor:
+            obligation = (
+                manifest_window.get("obligation_ref")
+                if isinstance(manifest_window, dict)
+                else None
+            )
+            if not _nonempty_str(obligation):
+                problems.append(
+                    "automated policy execution (actor basis "
+                    "'policy_evaluation') requires the bundle manifest's "
+                    "retention_window.obligation_ref citing the schedule/"
+                    "obligation basis (SPEC 1.2.11 / 1.3.1)"
+                )
+            if not any(
+                "policy_evaluation" in line and "Art. 22" in line
+                for line in body["limitations"]
+            ):
+                problems.append(
+                    "automated policy execution requires the GDPR Art. 22-"
+                    "style human-intervention declaration in limitations "
+                    "(SPEC 1.2.11)"
+                )
+        schedule_digest = body.get("schedule_digest")
+        if schedule_digest is not None:
+            if not isinstance(manifest_window, dict):
+                problems.append(
+                    "receipt carries schedule_digest but the bundle "
+                    "manifest has no retention_window (SPEC 1.3.1 "
+                    "fixed-on-apply)"
+                )
+            elif canonical_sha256(manifest_window) != schedule_digest:
+                problems.append(
+                    "receipt schedule_digest does not match the bundle's "
+                    "retention_window (SPEC 1.3.1 fixed-on-apply schedule)"
+                )
+
+    # -- retention checkpoint + verification (SPEC 3.1) --------------------
+
+    def retention_checkpoint(self, *, now=None, lock_timeout=DEFAULT_LOCK_TIMEOUT):
+        """Bundle build / checkpoint enforcement point (SPEC 3.1 point 2/4):
+        evaluate every bundle's retention_window against the injected
+        ``now`` and durably record overdue confirmations — set
+        ``overdue_since`` (the confirmation_due_date instant the schedule
+        went overdue) and append ``now`` to ``overdue_alerts``
+        (proactive + traceable). Idempotent: an already-recorded marker
+        is never duplicated. Manifests without a window, not-yet-due
+        schedules, active holds and retain_* dispositions are untouched.
+        The whole run holds the root advisory lock (audit §3).
+        """
+        with self._root_lock(lock_timeout):
+            now = now or self._clock()
+            report = []
+            for bundle_id, path, manifest in self._bundle_manifests():
+                window = manifest.get("retention_window")
+                entry = {"bundle_id": bundle_id, "overdue": False}
+                if not isinstance(window, dict):
+                    report.append(entry)
+                    continue
+                overdue, confirmation_due = retention_overdue(window, now)
+                entry["overdue"] = overdue
+                if overdue:
+                    changed = False
+                    if not window.get("overdue_since"):
+                        window["overdue_since"] = confirmation_due
+                        changed = True
+                    alerts = list(window.get("overdue_alerts") or [])
+                    if now not in alerts:
+                        alerts.append(now)
+                        window["overdue_alerts"] = alerts
+                        changed = True
+                    entry["overdue_since"] = window["overdue_since"]
+                    entry["overdue_alerts"] = list(window["overdue_alerts"])
+                    if changed:
+                        _atomic_write(path, canonical_bytes(manifest))
+                report.append(entry)
+            return report
+
+    def verify_retention(self, bundle_id, *, base_time=None, now=None):
+        """SPEC 3.1 verification face for one bundle's retention_window,
+        with service context: the pure window verification (recomputation
+        grade, overdue evaluation) plus the receipt-anchored checks —
+        ``hold.lifted_by`` must resolve to an on-disk receipt's
+        integrity.digest. Returns None when the bundle carries no window.
+        """
+        manifest = self.get_bundle(bundle_id)
+        window = manifest.get("retention_window")
+        if not isinstance(window, dict):
+            return None
+        result = _verify_retention_window(window, base_time=base_time, now=now)
+        hold = window.get("hold")
+        lifted_by = hold.get("lifted_by") if isinstance(hold, dict) else None
+        if lifted_by is not None:
+            result["lifted_by_resolvable"] = any(
+                receipt["integrity"]["digest"] == lifted_by
+                for receipt in self._iter_receipts()
+            )
+            if not result["lifted_by_resolvable"]:
+                result["ok"] = False
+                result["problems"].append(
+                    "retention_window.hold.lifted_by does not resolve to "
+                    "any on-disk receipt digest (SPEC 3.1)"
+                )
+        else:
+            result["lifted_by_resolvable"] = None
+        return result
+
+    def _iter_receipts(self):
+        """Parse every readable on-disk receipt artifact (unreadable files
+        are skipped — they can neither serve as resolution targets nor be
+        verified themselves)."""
+        for path in self.receipt_paths():
+            try:
+                artifact = json_loads_strict(path.read_text(encoding="utf-8"))
+                digest = artifact["integrity"]["digest"]
+            except (OSError, KeyError, TypeError, ValueError):
+                continue
+            yield artifact
+
+    # -- erasure property report (SPEC 1.2.10 / 1.2.11 / 3.1) --------------
+
+    def erasure_property_report(self, receipt, *, now=None, restore_replay=None):
+        """Third-party erasure-property report (SPEC 1.2.10, A-45 PINNED):
+        the P1–P7 verdicts for one receipt, evaluated against THIS service
+        root's durable state.
+
+        Every property records ``verdict`` (pass / fail / not-exercised /
+        inconclusive / void), ``cause`` (REQUIRED for not-exercised,
+        inconclusive and void; A-45: a property whose required evidence is
+        absent MUST be not-exercised or void with a cause — NEVER pass)
+        and ``evidence_grade`` (declared / recomputed; ``None`` when no
+        evidence was evaluated). Honest L1 defaults: P5 derived-cleared is
+        not-exercised (L3 not implemented), P6 anchor-current is
+        not-exercised without a verifiable anchor (``inconclusive`` when a
+        witness_refs anchor is declared but cannot be independently
+        verified here), P7 no-resurrection-under-restore is not-exercised
+        unless the caller passes the result of an actually-executed
+        restore-replay: ``restore_replay={"resurrected": bool}``.
+
+        Journal rollback (SPEC 1.2.11): the raw journal must pass
+        monotonic replay — a gap or chain mismatch marks the
+        tombstone-set-dependent property P2 ``void`` (never ``pass``),
+        never rejects at load level; the receipt's own validity (P3/P4)
+        is unaffected by a journal-ordering attack it is not part of. The
+        erasure_class section reflects ONLY the class bound inside this
+        signed envelope (the executing root's declaration): a class
+        asserted by an unsigned side channel is never adopted (SAIHM
+        §8.6 discipline), and the declared preconditions are reported
+        with evidence_grade ``declared`` — the §1.2.9 downgrade, not a
+        class rewrite.
+        """
+        report = {
+            "receipt_id": None,
+            "properties": [],
+            "erasure_class": None,
+        }
+        properties = report["properties"]
+
+        def record(property_id, name, verdict, cause, grade):
+            properties.append({
+                "property": property_id,
+                "name": name,
+                "verdict": verdict,
+                "cause": cause,
+                "evidence_grade": grade,
+            })
+
+        parsed = receipt
+        if isinstance(receipt, (str, os.PathLike)):
+            try:
+                parsed = json_loads_strict(
+                    Path(receipt).read_text(encoding="utf-8")
+                )
+            except (OSError, ValueError) as err:
+                for pid, name in _EPR_PROPERTIES:
+                    record(pid, name, "void", f"receipt-unreadable: {err}", None)
+                return report
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("receipt"), dict):
+            for pid, name in _EPR_PROPERTIES:
+                record(pid, name, "void", "receipt-not-an-envelope", None)
+            return report
+        body = parsed["receipt"]
+        report["receipt_id"] = body.get("id")
+        target_key = _norm_id(body.get("target_id"))
+
+        # P1 served-absent: re-scanned from live bundle state.
+        try:
+            surviving = [
+                bid
+                for bid, _path, manifest in self._bundle_manifests()
+                for record in manifest.get("records", [])
+                if _norm_id(record["id"]) == target_key
+            ]
+        except DeletionError as err:
+            record("P1", "served-absent", "void", f"state-unreadable: {err}", None)
+        else:
+            if surviving:
+                record(
+                    "P1",
+                    "served-absent",
+                    "fail",
+                    f"target still served by bundle(s) {sorted(set(surviving))}",
+                    "recomputed",
+                )
+            else:
+                record("P1", "served-absent", "pass", None, "recomputed")
+
+        # P2 tombstone-listed + journal monotonic replay (rollback -> void).
+        try:
+            journal = self.journal_tombstones()
+        except DeletionError as err:
+            journal = None
+            record("P2", "tombstone-listed", "void", f"journal-unreadable: {err}", None)
+        replay = None
+        if journal is not None:
+            replay = verify_journal_replay(journal)
+            listed = any(_norm_id(t["target_id"]) == target_key for t in journal)
+            if not listed:
+                record("P2", "tombstone-listed", "fail", "no journal tombstone for target", "recomputed")
+            elif not replay["ok"]:
+                record(
+                    "P2",
+                    "tombstone-listed",
+                    "void",
+                    "journal-replay-failed: " + "; ".join(replay["problems"]),
+                    None,
+                )
+            else:
+                record("P2", "tombstone-listed", "pass", None, "recomputed")
+
+        # P3 receipt-valid / P4 supersession-chain-intact: the full
+        # verify_receipt problem set, split by concern.
+        try:
+            check = self.verify_receipt(parsed)
+        except DeletionError as err:
+            check = {"ok": False, "problems": [f"verification-error: {err}"]}
+        if check["ok"]:
+            record("P3", "receipt-valid", "pass", None, "recomputed")
+            record("P4", "supersession-chain-intact", "pass", None, "recomputed")
+        else:
+            chain_needles = ("supersession", "circular", "chain")
+            chain_problems = [
+                problem
+                for problem in check["problems"]
+                if any(needle in problem for needle in chain_needles)
+            ]
+            record(
+                "P3",
+                "receipt-valid",
+                "fail",
+                check["problems"][0] if check["problems"] else None,
+                None,
+            )
+            if chain_problems:
+                record("P4", "supersession-chain-intact", "fail", chain_problems[0], None)
+            else:
+                # receipt unverifiable for non-chain reasons (tamper,
+                # schema) — the chain cannot be evaluated honestly.
+                record(
+                    "P4",
+                    "supersession-chain-intact",
+                    "void",
+                    "chain-not-evaluable: receipt fails verification for "
+                    "non-chain reasons",
+                    None,
+                )
+
+        # P5 derived-cleared (L3): an L1 receipt never proves L3.
+        if body.get("derived_artifacts_verified") is False:
+            record(
+                "P5",
+                "derived-cleared",
+                "not-exercised",
+                "l3-not-implemented: derived_artifacts recorded but not "
+                "verified at L1",
+                None,
+            )
+        else:
+            record(
+                "P5",
+                "derived-cleared",
+                "inconclusive",
+                "derived_artifacts_verified claim is not independently "
+                "checked at L1",
+                None,
+            )
+
+        # P6 anchor-current: only witness-bound anchors are visible here,
+        # and an RFC 3161 token / registry record is not independently
+        # verified by this layer.
+        witness_refs = body.get("witness_refs") or body["tombstone"].get("witness_refs") or []
+        if witness_refs:
+            record(
+                "P6",
+                "anchor-current",
+                "inconclusive",
+                "anchor-declared-but-not-independently-verified",
+                "declared",
+            )
+        else:
+            record(
+                "P6",
+                "anchor-current",
+                "not-exercised",
+                "no-anchor-attached",
+                None,
+            )
+
+        # P7 no-resurrection-under-restore: only exercised when the caller
+        # passes the outcome of a real restore-replay run.
+        if restore_replay is None:
+            record(
+                "P7",
+                "no-resurrection-under-restore",
+                "not-exercised",
+                "restore-replay-not-performed",
+                None,
+            )
+        elif restore_replay.get("resurrected"):
+            record(
+                "P7",
+                "no-resurrection-under-restore",
+                "fail",
+                "resurrection detected under restore replay",
+                "recomputed",
+            )
+        else:
+            record(
+                "P7",
+                "no-resurrection-under-restore",
+                "pass",
+                None,
+                "recomputed",
+            )
+
+        # erasure_class section — only from this signed envelope.
+        declared_class = body.get("erasure_class")
+        if declared_class is not None:
+            declared_pre = body.get("erasure_preconditions") or {}
+            report["erasure_class"] = {
+                "class": declared_class,
+                # §1.2.9 downgrade rule: preconditions are checked for
+                # presence + internal consistency only; independent
+                # evidence verification never happens at this layer, so
+                # the grade stays 'declared' and every required field is
+                # reported unverified.
+                "verified": False,
+                "evidence_grade": "declared",
+                "unverified_preconditions": [
+                    field
+                    for field in ERASURE_PRECONDITION_FIELDS[declared_class]
+                    if field in declared_pre
+                ],
+                "missing_preconditions": [
+                    field
+                    for field in ERASURE_PRECONDITION_FIELDS[declared_class]
+                    if field not in declared_pre
+                ],
+            }
+        return report
