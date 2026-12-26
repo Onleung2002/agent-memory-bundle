@@ -272,3 +272,11 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **Verifier B**：8 probes 全做、零 HIGH/MEDIUM、零 false-green——(1) integrity 排除拆走→紅；(2) sort key id-only→紅 ×3；(3a) min_len=1 拆走→GREEN（grammar 層 defense-in-depth 冗餘，**F1 LOW** 記錄）；(3b) grammar {1,64}→{0,64}→unit 紅但 LOAD-15 PASS（**F2 LOW**：空字串 leg scenario 無 coverage，load-15 comment 已軟化）；(4) retention 格式 gate→紅；(5) 只拆 target_id mirror→紅（三腿各有獨立牙）；(6a) 拆 pre-sorted gate 留 backstop→GREEN（**F3 LOW**：pin 原只 assert type，named gate 間接保護——e38a186 補 "is not sorted" substring 斷言）；(6b) 靜默 sort→紅；(7) KAT hex 翻轉 ×3→紅（KAT 執行非裝飾）；(8) id-sort mutation→scenario 34/34 PASS（**F4 LOW** = A-44 缺口，同 V-1）+ unit priority pin 紅。全部還原，session 尾 prove_red 38/38 + porcelain clean 雙證。
 - **F-1（R3-a 收口 F-5 同源）**：reference_store.py:238「A-40 (OPEN)」註解——A-40 已 PINNED，R3-c 掂 kit 檔時同步改。
 - **Suite**：489u + 34sc（controller/verifier 雙跑一致）；prove_red 38/38 red @ ea17f12；預期紅 docs guard ×2 + kit_31 snapshot（23 vs 27 core，R3-c regen）。**收口數字勘誤**：早前建議 491u 係 worker 按 13 新 test 計（478+13）；實數 492（+14）——多出嗰條係 `test_class_budget_excludes_policy_excluded_records_r3b2_a34`（A-34 第二腿 policy-exclusion pin，worker report 有列但數目帳漏加）；以收口全套實數為準。
+
+
+## R3-b3 OPEN QUESTIONS 裁決（Isaac 2026-12-23，7/7 批）
+
+- **Q1 journal 鏈 convention（照收 + pin 要求已執行）**：genesis prev_digest = SHA-256(empty bytes)（e3b0c4…）、`chain_digest_i = canonical_sha256({"prev_digest": prev, "tombstone": <剔除 journal_pos 嘅 tombstone>})`、partial instrumentation fail-closed——convention 一經採用即 normative，KAT pin 落 `tests/test_journal_replay.py::test_chain_convention_kat_constants_pinned`（d35f273）。**R3-c 收入 starter_kit/PROTOCOL.md normative 節**。
+- **Q2 orphan erasure_preconditions block 容忍（照收）**＋ fail-closed 收緊候選一條：日後 maintainer 可裁收緊（有 block 冇 class → 拒），而家唔准靜默改方向。
+- Q3 logical_tombstone 帶 block 照收（批）。Q4 P6 witness-declared → inconclusive（批，唔係新 vocabulary）。Q5 load(now=None)+warnings additive（批，A-04 兩 named fields 原封）。Q6 新 API 唔經 mbcp/__init__ re-export（批，v0 API 面穩定優先）。Q7 overdue 定義 disposition∈{erase,destroy,review,transfer}、hold 壓過一切（批）。
+- **E1 三方對照（schema↔SPEC↔code）零停手事件**：enum 值集/required/types 逐格一致（worker 三方對照表 verifier A 覆核中）。
