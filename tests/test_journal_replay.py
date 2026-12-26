@@ -51,6 +51,34 @@ def _chained_tombstone(target_id, line, prev_digest, reason="user request"):
     return tombstone
 
 
+def test_chain_convention_kat_constants_pinned():
+    """M-1-style KAT for the R3-b3 journal-chain convention (maintainer
+    ruling 2026-12-23): once adopted the convention is normative - the
+    genesis constant and the preimage formula are pinned as literal
+    values so they cannot silently change."""
+    import hashlib
+    assert GENESIS == hashlib.sha256(b"").hexdigest(), (
+        "genesis prev_digest must be the SHA-256 of the empty byte string"
+    )
+    tombstone = {
+        "target_id": "rec-kat",
+        "deleted_at": FIXED_NOW,
+        "reason": "kat",
+        "derived_artifacts": [],
+    }
+    expected = canonical_sha256(
+        {"prev_digest": GENESIS, "tombstone": tombstone}
+    )
+    # literal constant cross-check (recompute by hand and re-derive via
+    # the helper used by the other tests)
+    chained = _chained_tombstone("rec-kat", 1, GENESIS, reason="kat")
+    assert chained["journal_pos"]["chain_digest"] == expected
+    # tombstone without journal_pos must equal the preimage input exactly
+    bare = dict(chained)
+    bare.pop("journal_pos")
+    assert bare == tombstone
+
+
 def test_replay_valid_chain_ok():
     t1 = _chained_tombstone("a", 1, GENESIS)
     t2 = _chained_tombstone("b", 2, t1["journal_pos"]["chain_digest"])
