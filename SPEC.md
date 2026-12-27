@@ -48,6 +48,7 @@ load_policy:
   - L2 跨 bundle propagation（所有引用 bundle 均收 tombstone）
   - L3 衍生工件清除證明（derived artifacts 清單全數勾銷）
   - L4 回執（erasure receipt：可交俾第三者驗證「刪除已發生」）
+- **Tombstone truth 限制（誠實位，吸收輪 2026-12-27）**：tombstone（同 L1 receipt）證明「刪除訊號到過」——某時某刻有 integrity-authentic 嘅刪除意圖被記錄、可傳播、可第三方 replay；佢唔證明「內容已經消失」——derived artifacts、備份、下游 derived stores 嘅實際清除屬 L3 同 deployment 面責任，v0.1 receipt 嘅 `derived_artifacts_verified=false` 正係呢個限制嘅機讀表達。對應論述（五句誠實句式同 erasure_status 三態）見 `docs/RFC_erasure_semantics.md` 吸收節。
 
 ### 1.2.1 L1 已知限制（v0.1）
 L1 receipt 係 immutable artifact——`recover()` 移除咗 receipt 未報告嘅 digest 之後，該 target 嘅在冇 receipt 永遠無法通過 `verify_receipt`（fail-closed，唔會出假 ok），且冇 re-issuance/healing path；re-issuance 語意（supersession）與 L2 跨 bundle propagation 一併設計。
@@ -185,6 +186,7 @@ L1 receipt 係 immutable artifact——`recover()` 移除咗 receipt 未報告�
 > **Enforcement 紀律**：
 > - `actors` 入面 MUST 有且只有一個 `executor`；喺 L2+，`executor.who.key_id` 必須對應簽名 root key（經 registry / out-of-band anchor 綁定，§1.2.6 / §1.2.7）。
 > - 當 `basis ∈ {consent_withdrawal, objection, not_necessary}`（資料主體主動發起）時，`requester` 或 `authorizer` 必填；`request_ref.digest` 可解析先俾高 `evidence_grade`（否則降為 `declared`）。
+> - **Subject-initiated 判定計入 `change_reason.code`（A-F6，Isaac 裁決 2026-12-26）**：資料主體主動發起嘅判定一併由 `change_reason.code` 計入——`change_reason.code ∈ {consent_withdrawal, objection, not_necessary}` 觸發同一個 `requester`/`authorizer` 必填要求（同 `actors[].basis` 同等對待）；`code` 枚舉維持現狀，唔新增 subject-initiated 專用碼（收緊屬 normative 變更，另行提案），消除實作嚴於 SPEC 嘅分岔。
 > - 自動政策執行要求 `basis = policy_evaluation`，並附 §1.3.1 `retention_window` 嘅排程/義務依據（`obligation_ref`；完整 `policy_ref` 屬 v2/profile 候選，v1 以 `retention_window` 暫連），並喺 receipt `limitations` 記錄 GDPR Art. 22 式人工介入/申訴保障聲明。
 > - **私隱聲明**：任何公開見證 artifact 必須喺 `limitations` 提示 actor key 可觀測性風險。
 >

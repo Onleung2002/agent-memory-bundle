@@ -412,6 +412,46 @@ SPEC §1.2.6 同 `starter_kit/PROTOCOL.md` §4.1/§4.3 已釘 `attestation_sig` 
 
 ---
 
+## 9. 吸收節：erasure 保證邊界嘅五句誠實句式（Isaac 指定附加，2026-12-27）
+
+> 本節係吸收輪嘅誠實位落地（對應 SPEC §1.2 tombstone truth 限制句）。
+> 五句嘅 artifact 形狀（`erasure_status` / `residue_stores` 放位）屬
+> OPEN QUESTION，worker 預答方向喺每句標注，**未經 maintainer 批准
+> 唔入 schema / SPEC normative**。
+
+1. **訊號傳播保證**：L2 propagation 保證刪除**訊號**到達所有已知引用
+   bundle——pack 經簽名綁定 source root 同 tombstone set、intake
+   fail-closed、ack 回執記錄導入 digest；呢個保證嘅對象係訊號，唔係
+   內容。（形狀預答 ③：句式留喺本 RFC 誠實位，SPEC normative 只保留
+   §1.2 嘅 tombstone truth 一句。）
+2. **內容消失唔保證**：tombstone 同 L1 receipt **唔**證明內容由
+   derived artifacts、備份、下游 derived stores 或者模型權重消失。
+   L1 係 logical tombstone；內容層清除係 L3 範疇，v0.1 定義唔到
+   proof schema（`derived_artifacts_verified=false` 係呢個限制嘅機讀
+   表達，SPEC §1.2.10 P5 = `not-exercised`）。呢句同 SPEC §1.2
+   「tombstone 證明刪除訊號到過，唔證明內容消失」係同一句嘢嘅
+   SPEC/RFC 雙承載。
+3. **Residue 申報義務**：已知殘留位置（derived artifact stores、
+   backup schedules、下游副本）必須申報，唔准當 complete。申報通道
+   預答 ②：receipt 頂層加 `residue_stores[]`（字串陣列），**只宣告
+   唔掃描**——掃描同驗證屬 deployment 面，唔入 v0.1 scope；冇申報
+   唔等於冇 residue，申報咗嘅先係已知殘留嘅誠實清單。
+4. **三態判定基準**：`erasure_status ∈ {complete,
+   pending_propagation, residue_found}`——有任何未確認 propagation
+   目標 → `pending_propagation`；有任何申報咗嘅 residue →
+   `residue_found`；**任何 residue 存在都唔得當 complete**（包括
+   申報咗但未清除嘅）。形狀預答 ①：欄位放 deletion receipt 頂層
+   （同 `tombstone_digest` 同層），同樣受 envelope digest 同 L4
+   簽名綁定。
+5. **責任邊界**：v0.1 artifact 承載嘅係**宣告**（訊號、意圖、已知
+   殘留清單、機讀排程），唔係**事實主張**（實際清除、掃描結果、
+   部署面執行）；後者屬 deployment/operator 責任，驗證者喺 property
+   層用 ACB 五態同 `evidence_grade` 分級（§1.2.10 / A-45），
+   證據缺席時 MUST 記 `not-exercised`/`void` 附 `cause`，MUST NOT
+   記 `pass`。
+
+---
+
 ## Appendix A — Curated citation table（逐字照錄研究 note Appendix A）
 
 | ID | Source (what it grounds) | URL |
