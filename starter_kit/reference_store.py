@@ -10,8 +10,10 @@ their id + canonical-SHA-256 cross-references. Pure stdlib, in-memory only.
 
 Non-goals: no L1-L4 service machinery (no on-disk root, recover(),
 supersession-chain management, L2 propagation intake, locks, or key files);
-no ed25519 signing (the demo receipt's pubkey/key_id/sig are all-zero TODO
-placeholders). A green core-scenario run is still a same-project
+no ed25519 signing (the demo receipt's pubkey/sig are all-zero TODO
+placeholders; the key_id placeholder is still honestly DERIVED from that
+pubkey per A-47 — it identifies the placeholder, nothing more). A green
+core-scenario run is still a same-project
 self-declaration, never independence evidence (PROTOCOL.md §8).
 
 Run: ``python3 starter_kit/reference_store.py`` prints the demo state JSON
@@ -433,25 +435,39 @@ def build_demo_receipt(
         "derived_artifacts_verified": False, "propagation": {"propagated_to": []},
         "limitations": ["shape demo only: unsigned placeholder attestation; "
                         "L1 cannot prove L3 derived-artifact erasure"],
-        # TODO(f11): PROTOCOL.md 4.1 says 'SHA-256[:16] fingerprint of
-        # attestation_pubkey' without specifying raw key bytes vs hex text.
-        "key_id": "0" * 16, "attestation_pubkey": "0" * 64,
+        # A-47 PINNED (Isaac ruling 2026-12-16): key_id is derived honestly
+        # even for the all-zero placeholder pubkey — SHA-256 over the raw
+        # 32-byte key bytes, first 16 lowercase hex chars (never the hex
+        # text). The placeholder value is still not a real L4 key (f10).
+        "attestation_pubkey": "0" * 64,
     }
-    # TODO(A-47): PROTOCOL.md pins the signature preimage ({integrity, receipt})
-    # but not the envelope integrity.digest preimage; demo digests {"receipt": ...}.
-    integrity = {"algo": "sha256", "digest": canonical_sha256({"receipt": receipt})}
+    receipt["key_id"] = hashlib.sha256(bytes.fromhex(receipt["attestation_pubkey"])).hexdigest()[:16]
+    # A-47 PINNED: the envelope integrity.digest covers the INNER receipt
+    # body only (excluding integrity and attestation_sig), NOT the
+    # {"receipt": ...} wrapper — converged with the mbcp runtime reading.
+    integrity = {"algo": "sha256", "digest": canonical_sha256(receipt)}
     # TODO(L4): all-zero attestation_sig is an unsigned placeholder, not ed25519.
     return {"receipt": receipt, "integrity": integrity, "attestation_sig": "0" * 128}
 
 
 def verify_receipt_digest(envelope: dict) -> bool:
-    """Check the receipt's internal SHA-256 links (NOT the L4 signature)."""
+    """Check the receipt's internal SHA-256 links (NOT the L4 signature).
+
+    A-47/A-49 PINNED (Isaac rulings 2026-12-16): envelope digest over the
+    inner body; tombstone_digest over the embedded tombstone; top-level
+    target_id/reason/derived_artifacts exactly mirroring it.
+    """
     if not isinstance(envelope, dict) or set(envelope) != {"receipt", "integrity", "attestation_sig"}:
         return False
     receipt, integrity = envelope["receipt"], envelope["integrity"]
-    if integrity.get("digest") != canonical_sha256({"receipt": receipt}):
+    if integrity.get("digest") != canonical_sha256(receipt):
         return False
     if receipt["tombstone_digest"] != canonical_sha256(receipt["tombstone"]):
+        return False
+    tomb = receipt["tombstone"]
+    if (receipt["target_id"] != tomb["target_id"]
+            or receipt["reason"] != tomb["reason"]
+            or receipt["derived_artifacts"] != tomb["derived_artifacts"]):
         return False
     inv = receipt["inventory"]
     return inv["inventory_digest"] == canonical_sha256(inv["bundle_set"])

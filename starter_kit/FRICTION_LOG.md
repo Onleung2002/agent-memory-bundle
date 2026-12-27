@@ -169,3 +169,42 @@ from SPEC.md + scenarios + schemas/*.json + the K1 brief only.
   NOT DERIVED skips, giving 14 skips out of 42 catalog checks. (Updated
   2026-12-14 micro-fix: 16 skips out of 42 on the clean signed sample
   after `R-02`/`P-02` preimage legs became `A-49 OPEN` skips; see f16.)
+- **f19（A-47/A-48/A-49 convergence，R3-c round 2026-12-27）**: the K2
+  demo (`reference_store.py`) and the K3 known-vector fixtures
+  (`tests/test_reference_verifier.py::_sign_envelope` / `_make_ack`)
+  emitted the `{"receipt": ...}` / `{"ack": ...}` wrapper digest and a
+  hardcoded zero `key_id`, diverging from the mbcp runtime and from
+  PROTOCOL.md §4.1/§4.3/§4.4 (all three pins are Isaac rulings
+  2026-12-16). Converged everywhere to the pinned readings: envelope
+  `integrity.digest` over the INNER body, `key_id` = SHA-256(raw 32-byte
+  pubkey)[:16] (the demo derives it honestly even from the all-zero
+  placeholder pubkey — it names the placeholder, nothing more),
+  `tombstone_digest` = `canonical_sha256(embedded tombstone)`, top-level
+  `target_id`/`reason`/`derived_artifacts` exact mirror, and
+  `tombstone_digests` pre-sorted by canonical SHA-256. The demo roll-up
+  moves from `21 pass / 1 fail / 20 skip` to `25 pass / 1 fail /
+  16 skip`; the only failure remains the honest L-02 all-zero
+  placeholder signature (f16). This resolves f11 and f17; no mbcp
+  runtime change was made or needed.
+- **f20（B-01/B-02/B-03/W-06 DERIVED conversion, R3-c round
+  2026-12-27）**: A-34/A-35/A-40/A-46 were PINNED (Isaac rulings
+  2026-12-16, normative text commit `5421f16`) but the catalog still
+  reported the four checks as OPEN skips. They now enforce:
+  `B-01` recomputes the per-class budget as min `max_chars` over merge
+  winners only (needs co-supplied bundles + load_result); `B-02`
+  verifies every loaded record IS the cross-manifest merge winner
+  (duplicate bundle.id manifests all participate); `B-03` rejects
+  load-path manifests without a valid `bundle.id`; `W-06` makes no
+  temporal judgement on the opaque `consent.retention` string and
+  schema-validates manifest-level `retention_window` blocks instead.
+  Summary moves to **42 checks — 36 DERIVED, 6 NOT DERIVED (SKIP)**
+  (X-01..X-04 runtime-only, L-01 no v0.1 L3 proof schema, P-06
+  conditional on a supplied accept-list).
+- **f21（kit snapshot vs repo core tier, R3-c note）**: the kit
+  scenario snapshot (`starter_kit/scenarios/`, 27 files) still matches
+  the repo core tier byte for byte after R3-b2/R3-b3 (sc_kit_31 green);
+  the new PRP-05 propagation scenario is harness tier and does not
+  enter the core snapshot, so no snapshot regen was required for it.
+  The KIT_MANIFEST.json regeneration in this round covers kit_version
+  0.3.0 plus the reference_verifier.py / verifier_checks_catalog.md /
+  PROTOCOL.md hash pins.

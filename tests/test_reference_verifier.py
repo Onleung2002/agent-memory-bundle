@@ -311,8 +311,13 @@ def test_rv_05_k2_demo_state_only_l02_placeholder_fails():
         failed = [c["id"] for c in report["checks"] if c["status"] == "fail"]
         assert failed == ["L-02"], report["checks"]
         assert "small-order or identity" in _check(report, "L-02")["reason"]
+        # R3-c A-47 convergence: the demo emits the inner-body envelope
+        # digest and the raw-pubkey key_id, so R-08/L-03 now pass; only
+        # the all-zero L4 placeholder signature still fails (f16).
+        assert _check(report, "R-08")["status"] == "pass"
+        assert _check(report, "L-03")["status"] == "pass"
         s = report["summary"]
-        assert (s["pass"], s["fail"], s["skip"]) == (21, 1, 20), s
+        assert (s["pass"], s["fail"], s["skip"]) == (25, 1, 16), s
 
 
 # ------------------------------------------------- K2 x K3 13-case interface
