@@ -335,9 +335,87 @@ def _validate_record(record: Any, path: str) -> list[str]:
     return problems
 
 
+RW_TRIGGER_TYPES = ("record_created", "last_review", "last_modified", "bundle_issued", "external_date", "metadata_ref")
+RW_UNITS = ("days", "weeks", "months", "years", None)
+RW_DEADLINE_TYPES = ("absolute_date", "relative_offset", "event_driven", "statutory_external")
+RW_DISPOSITIONS = ("erase", "destroy", "review", "transfer", "retain_permanently", "retain_on_hold")
+
+
+def _validate_retention_window(rw: Any, path: str) -> list[str]:
+    """schemas/manifest.v0.json `retention_window` block (A-46 PINNED:
+    machine-readable retention lives at manifest level, SPEC 1.3.1)."""
+    required = {"trigger", "duration", "deadline_type", "disposition"}
+    problems = _check_keys(rw, required, required | {"statutory_ref", "obligation_ref", "hold", "confirmation_period", "due_date", "confirmation_due_date", "overdue_since", "overdue_alerts"}, path)
+    if not isinstance(rw, dict):
+        return problems
+    trigger = rw.get("trigger")
+    problems += _check_keys(trigger, {"type"}, {"type", "ref"}, f"{path}.trigger")
+    if isinstance(trigger, dict):
+        if trigger.get("type") not in RW_TRIGGER_TYPES:
+            problems.append(f"{path}.trigger.type must be one of {RW_TRIGGER_TYPES}")
+        if "ref" in trigger and not _is_str(trigger["ref"], 1):
+            problems.append(f"{path}.trigger.ref must be a non-empty string")
+    duration = rw.get("duration")
+    problems += _check_keys(duration, {"number", "unit", "none"}, {"number", "unit", "none"}, f"{path}.duration")
+    if isinstance(duration, dict):
+        number = duration.get("number")
+        if number is not None and not _is_int(number):
+            problems.append(f"{path}.duration.number must be an integer or null")
+        if duration.get("unit") not in RW_UNITS:
+            problems.append(f"{path}.duration.unit must be one of ('days', 'weeks', 'months', 'years', null)")
+        if not isinstance(duration.get("none"), bool):
+            problems.append(f"{path}.duration.none must be a boolean")
+    if rw.get("deadline_type") not in RW_DEADLINE_TYPES:
+        problems.append(f"{path}.deadline_type must be one of {RW_DEADLINE_TYPES}")
+    if rw.get("deadline_type") == "statutory_external" and not _is_str(rw.get("statutory_ref"), 1):
+        problems.append(f"{path}.statutory_ref required when deadline_type='statutory_external'")
+    if rw.get("disposition") not in RW_DISPOSITIONS:
+        problems.append(f"{path}.disposition must be one of {RW_DISPOSITIONS}")
+    if "obligation_ref" in rw and not _is_str(rw["obligation_ref"], 1):
+        problems.append(f"{path}.obligation_ref must be a non-empty string")
+    hold = rw.get("hold")
+    if hold is not None:
+        problems += _check_keys(hold, {"active", "mandate"}, {"active", "mandate", "lifted_by"}, f"{path}.hold")
+        if isinstance(hold, dict):
+            if not isinstance(hold.get("active"), bool):
+                problems.append(f"{path}.hold.active must be a boolean")
+            if not _is_str(hold.get("mandate"), 1):
+                problems.append(f"{path}.hold.mandate must be a non-empty string")
+            if "lifted_by" in hold and (not _is_str(hold["lifted_by"]) or not HEX64_RE.match(hold["lifted_by"])):
+                problems.append(f"{path}.hold.lifted_by must be hex64")
+    period = rw.get("confirmation_period")
+    if period is not None:
+        problems += _check_keys(period, {"number", "unit"}, {"number", "unit"}, f"{path}.confirmation_period")
+        if isinstance(period, dict):
+            if not _is_int(period.get("number")) or period["number"] < 1:
+                problems.append(f"{path}.confirmation_period.number must be an integer >= 1")
+            if period.get("unit") not in RW_UNITS[:4]:
+                problems.append(f"{path}.confirmation_period.unit must be one of ('days', 'weeks', 'months', 'years')")
+    for key in ("due_date", "confirmation_due_date", "overdue_since"):
+        if key in rw:
+            try:
+                parse_rfc3339_instant(rw[key])
+            except ValueError as err:
+                problems.append(f"{path}.{key}: {err}")
+    if "overdue_alerts" in rw:
+        alerts = rw["overdue_alerts"]
+        if not isinstance(alerts, list):
+            problems.append(f"{path}.overdue_alerts must be an array")
+        else:
+            for i, alert in enumerate(alerts):
+                try:
+                    parse_rfc3339_instant(alert)
+                except ValueError as err:
+                    problems.append(f"{path}.overdue_alerts[{i}]: {err}")
+    return problems
+
+
 def _validate_manifest(manifest: Any, path: str) -> list[str]:
     required = {"bundle", "mbcp_version", "records", "tombstones"}
-    problems = _check_keys(manifest, required, required, path)
+    # R3 additive optional manifest-level key (SPEC 1.3.1, A-46 PINNED):
+    # retention_window rides at manifest level and stays optional.
+    allowed = required | {"retention_window"}
+    problems = _check_keys(manifest, required, allowed, path)
     if not isinstance(manifest, dict):
         return problems
     if "bundle" in manifest:
@@ -349,6 +427,8 @@ def _validate_manifest(manifest: Any, path: str) -> list[str]:
                 problems.append(f"{path}.bundle.id violates bundle id grammar (SPEC 1.5)")
     if "mbcp_version" in manifest and manifest["mbcp_version"] != "0.1":
         problems.append(f"{path}.mbcp_version must be '0.1' (manifest.v0.json)")
+    if "retention_window" in manifest:
+        problems += _validate_retention_window(manifest["retention_window"], f"{path}.retention_window")
     if "records" in manifest:
         if not isinstance(manifest["records"], list):
             problems.append(f"{path}.records must be an array")
@@ -388,6 +468,82 @@ def dedupe_tombstones(tombstones: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "derived_artifacts": arts,
         })
     return merged
+
+
+def key_id_for_pubkey_hex(pubkey_hex: str) -> str:
+    """A-47 PINNED (Isaac ruling 2026-12-16): SHA-256 over the RAW 32-byte
+    public key bytes (not the 64-char hex text), first 16 lowercase hex."""
+    return hashlib.sha256(bytes.fromhex(pubkey_hex)).hexdigest()[:16]
+
+
+def _record_digest_ok(record: Any) -> bool:
+    return (
+        isinstance(record, dict)
+        and _is_str(record.get("body"))
+        and isinstance(record.get("integrity"), dict)
+        and _is_str(record["integrity"].get("digest"))
+        and record["integrity"]["digest"] == canonical_sha256(record["body"])
+    )
+
+
+def recompute_merge_winners(bundles: list[Any]) -> dict[str, dict[str, Any]]:
+    """Order-independent load projection behind checks B-01/B-02.
+
+    A-35 PINNED (SPEC 1.1): manifests sort by (bundle.id, canonical
+    SHA-256 of the manifest) and EVERY duplicate-bundle-id manifest
+    participates — the content digest is a sort key only, never an
+    elimination key. A-40 PINNED (SPEC 1.5): a load-path manifest without
+    a valid bundle.id is rejected, so one here raises ValueError.
+    A-33 PINNED: per duplicate-id group, any error_on_conflict raises
+    ValueError; all-append_last_wins takes the queue-last copy; otherwise
+    the winner is the copy with the greatest canonical SHA-256 over the
+    WHOLE record dict. Tombstone-first and authentic id-wide
+    lifecycle:"deleted" exclusion (SPEC 1.2) and integrity digest drops
+    (SPEC 1.6) precede merge exactly as on the load path.
+    """
+    if not isinstance(bundles, list):
+        raise ValueError("bundles must be a list of manifest dicts")
+    ordered = []
+    for index, manifest in enumerate(bundles):
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("bundle"), dict):
+            raise ValueError(f"bundles[{index}] has no bundle object")
+        bundle_id = manifest["bundle"].get("id")
+        if not _is_str(bundle_id, 1) or not BUNDLE_ID_RE.match(bundle_id) or ".." in bundle_id:
+            raise ValueError(f"bundles[{index}].bundle.id missing or invalid (A-40)")
+        ordered.append((index, manifest))
+    ordered.sort(key=lambda pair: (pair[1]["bundle"]["id"], canonical_sha256(pair[1])))
+    tombstones = dedupe_tombstones(
+        t for _, m in ordered for t in m.get("tombstones", []) if isinstance(t, dict) and _is_str(t.get("target_id"))
+    )
+    excluded = {normalize_id(t["target_id"]) for t in tombstones}
+    queue: list[tuple[int, int, dict[str, Any]]] = []
+    for manifest_index, manifest in ordered:
+        for position, record in enumerate(manifest.get("records", [])):
+            if not isinstance(record, dict) or not _is_str(record.get("id")):
+                continue
+            key = normalize_id(record["id"])
+            if key in excluded:
+                continue
+            if record.get("lifecycle") == "deleted":
+                if _record_digest_ok(record):
+                    excluded.add(key)
+                continue  # digest-failed deleted copies drop, no signal
+            if not _record_digest_ok(record):
+                continue  # integrity drop (SPEC 1.6)
+            queue.append((manifest_index, position, record))
+    groups: dict[str, list[tuple[int, int, dict[str, Any]]]] = {}
+    for item in queue:
+        groups.setdefault(normalize_id(item[2]["id"]), []).append(item)
+    winners: dict[str, dict[str, Any]] = {}
+    for key, group in groups.items():
+        modes = [g[2].get("mbcp", {}).get("load_policy", {}).get("merge") for g in group]
+        if "error_on_conflict" in modes:
+            raise ValueError(f"error_on_conflict declared for id {group[0][2]['id']!r}")
+        if len(group) > 1 and all(m == "append_last_wins" for m in modes):
+            winners[key] = group[-1][2]
+        else:
+            winners[key] = max(group, key=lambda g: canonical_sha256(g[2]))[2]
+    return winners
 
 
 # ---------------------------------------------------------- artifact model
@@ -823,11 +979,94 @@ def run_checks(arts: ArtifactSet) -> list[CheckResult]:
     # Pack + ack checks.
     results.extend(_run_pack_ack_checks(arts))
 
+    # W-06 (A-46 PINNED, Isaac ruling 2026-12-16): v1 makes NO temporal
+    # judgement on consent.retention (opaque inherited UMP string; no
+    # expires_at / grant-validity field). The machine-readable schedule
+    # lives at manifest level: every supplied retention_window block must
+    # satisfy schemas/manifest.v0.json (SPEC 1.3.1).
+    w06_fail = []
+    retention_window_count = 0
+    for label, manifest in arts.all_manifests():
+        if isinstance(manifest, dict) and "retention_window" in manifest:
+            retention_window_count += 1
+            w06_fail += _validate_retention_window(manifest["retention_window"], f"{label}.retention_window")
+    results.append(_res("W-06", "consent.retention / retention_window scope", "SPEC 1.3, 1.3.1; A-46",
+                        w06_fail, f"consent.retention carries no v1 expiry semantics (A-46); {retention_window_count} manifest-level retention_window block(s) schema-valid"))
+
+    # B-03 (A-40 PINNED, Isaac ruling 2026-12-16): the load path rejects a
+    # manifest without bundle.id (LoadValidationError; the empty string is
+    # not an accepted substitute) and tolerates a missing mbcp_version.
+    b03_fail = []
+    if arts.bundles_input is not None:
+        for i, manifest in enumerate(arts.bundles_input):
+            bundle = manifest.get("bundle") if isinstance(manifest, dict) else None
+            bundle_id = bundle.get("id") if isinstance(bundle, dict) else None
+            if not _is_str(bundle_id, 1) or not BUNDLE_ID_RE.match(bundle_id) or ".." in bundle_id:
+                b03_fail.append(f"bundles[{i}]: missing/invalid bundle.id — the A-40 load path rejects it (no '' sort-key tolerance)")
+        results.append(_res("B-03", "Load-path bundle.id requirement", "SPEC 1.5; A-40",
+                            b03_fail, f"all {len(arts.bundles_input)} load-path manifest(s) carry a valid bundle.id; missing mbcp_version tolerated"))
+    else:
+        results.append(_skip("B-03", "Load-path bundle.id requirement", "SPEC 1.5; A-40",
+                             "no load-path bundles supplied"))
+
+    # B-01 / B-02 (A-34 / A-35 PINNED, Isaac ruling 2026-12-16): the class
+    # budget is the min max_chars over merge WINNERS only (pre-merge copies
+    # and digest-failed copies do not enter the min), and duplicate
+    # bundle.id manifests all participate in merge. Both recompute the
+    # order-independent load projection from the supplied bundles.
+    b01_result = b02_result = None
+    if arts.bundles_input is not None and isinstance(arts.load_result, dict) and isinstance(arts.load_result.get("records"), list):
+        try:
+            winners = recompute_merge_winners(arts.bundles_input)
+        except ValueError as err:
+            b01_result = _skip("B-01", "Class budget min-max_chars candidate set", "SPEC 1.1; A-34",
+                               f"merge projection indeterminate: {err}")
+            b02_result = _skip("B-02", "Duplicate bundle-id tiebreak survival", "SPEC 1.1; A-35",
+                               f"merge projection indeterminate: {err}")
+        else:
+            b01_fail, b02_fail = [], []
+            pools: dict[str, int] = {}
+            for record in winners.values():
+                policy = record.get("mbcp", {}).get("load_policy", {}) if isinstance(record.get("mbcp"), dict) else {}
+                priority, cap = policy.get("priority"), policy.get("max_chars")
+                if priority in PRIORITIES and _is_int(cap):
+                    pools[priority] = min(cap, pools.get(priority, cap))
+            consumed: dict[str, int] = {}
+            for i, record in enumerate(arts.load_result["records"]):
+                if not isinstance(record, dict) or not _is_str(record.get("id")):
+                    continue
+                key = normalize_id(record["id"])
+                winner = winners.get(key)
+                truncated = isinstance(record.get("integrity"), dict) and record["integrity"].get("truncated") is True
+                if winner is not None and not truncated:
+                    # B-02: the loaded copy must BE the cross-manifest
+                    # merge winner — a loser surviving in output means a
+                    # duplicate bundle.id manifest was dropped pre-merge
+                    # or the tiebreak read the wrong candidate set.
+                    if record.get("integrity", {}).get("digest") != winner["integrity"]["digest"]:
+                        b02_fail.append(f"load_result.records[{i}] id={record['id']!r} is not the merge winner across all duplicate-bundle manifests (A-35)")
+                policy = record.get("mbcp", {}).get("load_policy", {}) if isinstance(record.get("mbcp"), dict) else {}
+                priority = policy.get("priority")
+                if priority in PRIORITIES and _is_str(record.get("body")):
+                    consumed[priority] = consumed.get(priority, 0) + len(record["body"])
+            for priority, total in consumed.items():
+                pool = pools.get(priority)
+                if pool is None:
+                    b01_fail.append(f"load_result carries priority class {priority!r} with loaded records but no merge-winner budget (A-34)")
+                elif total > pool:
+                    b01_fail.append(f"class {priority!r} loaded body total {total} exceeds the merge-winner min-max_chars budget {pool} (A-34)")
+            b01_result = _res("B-01", "Class budget min-max_chars candidate set", "SPEC 1.1; A-34",
+                              b01_fail, "per-class loaded body totals fit budgets computed from merge winners only (pre-merge copies excluded)")
+            b02_result = _res("B-02", "Duplicate bundle-id tiebreak survival", "SPEC 1.1; A-35",
+                              b02_fail, "every loaded record is the merge winner across all duplicate-bundle-id manifests")
+    else:
+        reason = "requires co-supplied load-path bundles AND a load_result to recompute the projection"
+        b01_result = _skip("B-01", "Class budget min-max_chars candidate set", "SPEC 1.1; A-34", reason)
+        b02_result = _skip("B-02", "Duplicate bundle-id tiebreak survival", "SPEC 1.1; A-35", reason)
+    results.append(b01_result)
+    results.append(b02_result)
+
     # Explicit NOT DERIVED / runtime-only skips from the catalog.
-    results.append(_skip("W-06", "consent.retention time-expiry", "SPEC 1.3", "ambiguity A-46 OPEN — retention is an unconstrained string with no TTL/expires_at semantics"))
-    results.append(_skip("B-01", "Class budget min-max_chars candidate set", "SPEC 1.1", "ambiguity A-34 OPEN — pre-merge candidates vs merge winners undecided"))
-    results.append(_skip("B-02", "Duplicate bundle-id tiebreak survival", "SPEC 1.1", "ambiguity A-35 OPEN — sort-key-only vs winner-only survival undecided"))
-    results.append(_skip("B-03", "Load-path missing bundle.id tolerance", "SPEC 1.5", "ambiguity A-40 OPEN — load-path tolerant-reader boundary undecided"))
     results.append(_skip("L-01", "L3 derived-artifact erasure proof", "SPEC 1.2 (L3)", "v0.1 pins derived_artifacts_verified=false on L1 receipts and defines no L3 proof artifact schema"))
     results.append(_skip("X-01", "Root lock serialization", "SPEC 1.2.3", "runtime-only advisory flock / re-entrancy property; no static artifact projection"))
     results.append(_skip("X-02", "Recovery error split and fail-closed scan", "SPEC 1.2.5", "runtime-only recover()/delete() scan behavior"))
@@ -846,11 +1085,11 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
             _skip("R-05", "Inventory point-in-time reconciliation", "SPEC 1.2.4", "no deletion receipt supplied"),
             _skip("R-06", "Supersession chain integrity", "SPEC 1.2.2", "no deletion receipt supplied"),
             _skip("R-07", "Under-report immutability", "SPEC 1.2.1; A-38", "no deletion receipt supplied"),
-            _skip("R-08", "Receipt envelope integrity.digest preimage", "SPEC 1.2.6", "ambiguity A-47 OPEN — wrapped vs inner preimage undecided"),
+            _skip("R-08", "Receipt envelope integrity.digest preimage", "SPEC 1.2.6; A-47", "no deletion receipt supplied"),
             _skip("L-02", "Ed25519 receipt envelope signature", "SPEC 1.2.6", "no deletion receipt supplied"),
-            _skip("L-03", "Receipt key_id fingerprint encoding", "SPEC 1.2.6", "ambiguity A-47 OPEN — raw pubkey bytes vs hex text undecided"),
+            _skip("L-03", "Receipt key_id fingerprint encoding", "SPEC 1.2.6; A-47", "no deletion receipt supplied"),
         ]
-    r01, r02, r03, r04, r05, r06, r07, l02 = [], [], [], [], [], [], [], []
+    r01, r02, r03, r04, r05, r06, r07, l02, r08, l03 = [], [], [], [], [], [], [], [], [], []
     req_env = {"receipt", "integrity", "attestation_sig"}
     req_rcpt = {
         "id", "spec_version", "level", "issued_at", "bundle_id", "target_id",
@@ -906,13 +1145,24 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
         if not isinstance(prop, dict) or set(prop) != {"propagated_to"} or not isinstance(prop.get("propagated_to"), list):
             r01.append(f"{label}.receipt.propagation must be {{'propagated_to': [...]}}")
 
-        # R-02: embedded tombstone shape + tombstone_digest hex64 pattern are
-        # schema-pinned (DERIVED); preimage + mirror legs are NOT DERIVED
-        # (ambiguity A-49 OPEN) and skipped without judgement.
+        # R-02 (A-49 PINNED, Isaac ruling 2026-12-16): embedded tombstone
+        # shape + hex64 pattern are schema-pinned; the tombstone_digest
+        # preimage is canonical_sha256(embedded tombstone) and the
+        # top-level target_id/reason/derived_artifacts MUST exactly
+        # mirror the embedded tombstone.
         tomb = rcpt.get("tombstone")
         r02 += _validate_tombstone(tomb, f"{label}.receipt.tombstone")
         if not _is_str(rcpt.get("tombstone_digest")) or not HEX64_RE.match(rcpt["tombstone_digest"]):
             r02.append(f"{label}.receipt.tombstone_digest must be 64 lowercase hex chars")
+        elif isinstance(tomb, dict):
+            try:
+                if rcpt["tombstone_digest"] != canonical_sha256(tomb):
+                    r02.append(f"{label}: tombstone_digest != canonical_sha256(embedded tombstone) (A-49)")
+            except ValueError as err:
+                r02.append(f"{label}: embedded tombstone not canonically encodable: {err}")
+            for key in ("target_id", "reason", "derived_artifacts"):
+                if rcpt.get(key) != tomb.get(key):
+                    r02.append(f"{label}.receipt.{key} does not exactly mirror the embedded tombstone (A-49)")
 
         # R-03: removed_records shape.
         rem = rcpt.get("removed_records")
@@ -947,6 +1197,23 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
         except ValueError as err:
             l02.append(f"{label}: {err}")
 
+        # R-08 (A-47 PINNED, Isaac ruling 2026-12-16): envelope
+        # integrity.digest = canonical_sha256 of the INNER receipt body
+        # (excluding integrity and attestation_sig), NOT the
+        # {"receipt": ...} wrapper.
+        if isinstance(integ, dict) and _is_str(integ.get("digest")) and HEX64_RE.match(integ["digest"]):
+            try:
+                if integ["digest"] != canonical_sha256(rcpt):
+                    r08.append(f"{label}: envelope integrity.digest != canonical_sha256(inner receipt body) (A-47)")
+            except ValueError as err:
+                r08.append(f"{label}: inner receipt body not canonically encodable: {err}")
+
+        # L-03 (A-47 PINNED): key_id = SHA-256(raw 32-byte pubkey)[:16].
+        pub = rcpt.get("attestation_pubkey")
+        if _is_str(pub) and HEX64_RE.match(pub):
+            if rcpt.get("key_id") != key_id_for_pubkey_hex(pub):
+                l03.append(f"{label}: key_id != SHA-256(raw attestation_pubkey)[:16] (A-47)")
+
     # R-06 / R-07: supersession chain (acyclic, digest-linked, accounting).
     for label, env in arts.receipts:
         if not isinstance(env, dict) or not isinstance(env.get("receipt"), dict):
@@ -980,12 +1247,6 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
                 r07.append(f"{cur_label}: superseding receipt drops removal accounting reported by {prev_label}")
             cur, cur_label = prev_env, prev_label
 
-    r02_result = (
-        _res("R-02", "Embedded tombstone and tombstone_digest", "SPEC 1.2; deletion-receipt.v0", r02, "")
-        if r02 else
-        _skip("R-02", "Embedded tombstone and tombstone_digest", "SPEC 1.2; A-49",
-              "ambiguity A-49 OPEN — tombstone_digest preimage and target_id/reason/derived_artifacts mirror consistency undecided (embedded tombstone shape + hex64 pattern DERIVED and checked)")
-    )
     r05_result = (
         _res("R-05", "Inventory point-in-time reconciliation", "SPEC 1.2.4", r05, "recorded inventory matches co-supplied root manifests")
         if arts.manifests else
@@ -994,21 +1255,21 @@ def _run_receipt_checks(arts: ArtifactSet) -> list[CheckResult]:
     )
     return [
         _res("R-01", "Receipt envelope and body schema", "SPEC 1.2.6; deletion-receipt.v0", r01, "all receipt envelopes satisfy required keys, consts, hex patterns, additionalProperties=false"),
-        r02_result,
+        _res("R-02", "Embedded tombstone and tombstone_digest", "SPEC 1.2; A-49", r02, "embedded tombstone valid, tombstone_digest == canonical_sha256(tombstone), top-level target_id/reason/derived_artifacts exactly mirror it"),
         _res("R-03", "removed_records entry shape", "SPEC 1.2.1/1.2.2", r03, "every removed_records entry carries id + hex64 digest"),
         _res("R-04", "Inventory block internal consistency", "SPEC 1.2.4", r04, "bundle_set sorted/unique and inventory_digest == canonical_sha256(bundle_set)"),
         r05_result,
         _res("R-06", "Supersession chain integrity", "SPEC 1.2.2", r06, "every supersedes link resolves by integrity.digest and the chain is acyclic"),
         _res("R-07", "Under-report immutability", "SPEC 1.2.1; A-38", r07, "superseding receipts never shrink prior removal accounting"),
-        _skip("R-08", "Receipt envelope integrity.digest preimage", "SPEC 1.2.6", "ambiguity A-47 OPEN — canonical_sha256({'receipt': ...}) vs canonical_sha256(receipt) undecided"),
+        _res("R-08", "Receipt envelope integrity.digest preimage", "SPEC 1.2.6; A-47", r08, "every envelope integrity.digest equals canonical_sha256(inner receipt body)"),
         _res("L-02", "Ed25519 receipt envelope signature", "SPEC 1.2.6", l02, "all receipt signatures verify over canonical {integrity, receipt} with valid non-small-order keys"),
-        _skip("L-03", "Receipt key_id fingerprint encoding", "SPEC 1.2.6", "ambiguity A-47 OPEN — SHA-256[:16] input encoding undecided"),
+        _res("L-03", "Receipt key_id fingerprint encoding", "SPEC 1.2.6; A-47", l03, "every key_id equals SHA-256(raw 32-byte attestation_pubkey)[:16]"),
     ]
 
 
 def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
     results: list[CheckResult] = []
-    p01, p02, p03, p04 = [], [], [], []
+    p01, p02, p03, p04, p05 = [], [], [], [], []
     req_env = {"pack", "integrity", "attestation_sig"}
     req_pack = {"source_root", "issued_at", "tombstones", "tombstone_digests", "pack_digest", "attestation", "key_id", "attestation_pubkey"}
     for label, env in arts.packs:
@@ -1039,6 +1300,19 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
         else:
             for i, t in enumerate(tombs):
                 p01 += _validate_tombstone(t, f"{label}.pack.tombstones[{i}]")
+            # P-02 A-49 legs (PINNED, Isaac ruling 2026-12-16): the digest
+            # list must arrive PRE-SORTED (verifier-side sorting would
+            # silently repair non-canonical producers) and equal the
+            # canonical SHA-256 of each pack.tombstones item.
+            if digests != sorted(digests):
+                p02.append(f"{label}: tombstone_digests is not pre-sorted (A-49: the field must arrive sorted, not be sorted by the verifier)")
+            elif all(isinstance(t, dict) for t in tombs):
+                try:
+                    computed = sorted(canonical_sha256(t) for t in tombs)
+                    if digests != computed:
+                        p02.append(f"{label}: tombstone_digests != sorted canonical_sha256 of pack.tombstones (A-49)")
+                except ValueError as err:
+                    p02.append(f"{label}: pack tombstones not canonically encodable: {err}")
         expected_pack_digest = canonical_sha256({
             "source_root": pack.get("source_root"),
             "tombstone_digests": sorted(digests) if isinstance(digests, list) else [],
@@ -1053,19 +1327,27 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
             verify_ed25519(pack.get("attestation_pubkey"), preimage, env.get("attestation_sig"))
         except ValueError as err:
             p04.append(f"{label}: {err}")
+
+        # P-05 (A-47 PINNED, Isaac ruling 2026-12-16): envelope
+        # integrity.digest over the INNER pack body and key_id over the
+        # raw 32-byte pubkey, exactly as the receipt legs R-08/L-03.
+        if isinstance(integ, dict) and _is_str(integ.get("digest")) and HEX64_RE.match(integ["digest"]):
+            try:
+                if integ["digest"] != canonical_sha256(pack):
+                    p05.append(f"{label}: envelope integrity.digest != canonical_sha256(inner pack body) (A-47)")
+            except ValueError as err:
+                p05.append(f"{label}: inner pack body not canonically encodable: {err}")
+        pub = pack.get("attestation_pubkey")
+        if _is_str(pub) and HEX64_RE.match(pub):
+            if pack.get("key_id") != key_id_for_pubkey_hex(pub):
+                p05.append(f"{label}: pack key_id != SHA-256(raw attestation_pubkey)[:16] (A-47)")
     if arts.packs:
-        p02_result = (
-            _res("P-02", "Pack tombstone digest set", "SPEC 1.2; propagation-pack.v0", p02, "")
-            if p02 else
-            _skip("P-02", "Pack tombstone digest set", "SPEC 1.2; A-49",
-                  "ambiguity A-49 OPEN — pack.tombstone_digests preimage undecided (array + hex64 item pattern DERIVED and checked)")
-        )
         results += [
             _res("P-01", "Propagation pack schema", "SPEC 1.2.6; propagation-pack.v0", p01, "all pack envelopes satisfy schema"),
-            p02_result,
+            _res("P-02", "Pack tombstone digest set", "SPEC 1.2; A-49", p02, "tombstone_digests is the pre-sorted list of canonical_sha256 over pack.tombstones"),
             _res("P-03", "Pack digest binds source_root", "SPEC 2 (audit-7); PROTOCOL.md 4.3", p03, "pack_digest binds source_root + sorted tombstone_digests and attestation mirrors"),
             _res("P-04", "Ed25519 propagation pack signature", "SPEC 1.2.6", p04, "all pack signatures verify over canonical {integrity, pack}"),
-            _skip("P-05", "Pack envelope digest and key_id preimages", "SPEC 1.2.6", "ambiguity A-47 OPEN"),
+            _res("P-05", "Pack envelope digest and key_id preimages", "SPEC 1.2.6; A-47", p05, "envelope integrity.digest equals canonical_sha256(inner pack body) and key_id equals SHA-256(raw pubkey)[:16]"),
         ]
     else:
         for cid, name, clause, reason in (
@@ -1073,7 +1355,7 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
             ("P-02", "Pack tombstone digest set", "SPEC 1.2; A-49", "no propagation pack supplied"),
             ("P-03", "Pack digest binds source_root", "SPEC 2 (audit-7)", "no propagation pack supplied"),
             ("P-04", "Ed25519 propagation pack signature", "SPEC 1.2.6", "no propagation pack supplied"),
-            ("P-05", "Pack envelope digest and key_id preimages", "SPEC 1.2.6", "ambiguity A-47 OPEN"),
+            ("P-05", "Pack envelope digest and key_id preimages", "SPEC 1.2.6; A-47", "no propagation pack supplied"),
         ):
             results.append(_skip(cid, name, clause, reason))
     if arts.accept_list is None:
@@ -1089,6 +1371,7 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
         results.append(_res("P-06", "Propagation intake accept-list authorization", "SPEC 1.2.7", auth_fail, "all packs match an authorized source in the supplied accept-list"))
 
     ack01 = []
+    ack02 = []
     for label, env in arts.acks:
         req_ack = {"for_source_root", "pack_digest", "imported_tombstone_digests", "imported_at", "limitations"}
         ack01 += _check_keys(env, {"ack", "integrity"}, {"ack", "integrity"}, label)
@@ -1120,14 +1403,25 @@ def _run_pack_ack_checks(arts: ArtifactSet) -> list[CheckResult]:
                     ack01.append(f"{label}: for_source_root != pack.source_root")
                 if sorted(set(ack["imported_tombstone_digests"])) != sorted(pbody["tombstone_digests"]):
                     ack01.append(f"{label}: imported_tombstone_digests != pack.tombstone_digests")
+        # ACK-02 (A-48 PINNED, Isaac ruling 2026-12-16): the unsigned ack
+        # envelope integrity.digest = canonical_sha256 of the INNER ack
+        # body (excluding integrity), NOT the {"ack": ...} wrapper.
+        if isinstance(integ, dict) and _is_str(integ.get("digest")) and HEX64_RE.match(integ["digest"]):
+            try:
+                if integ["digest"] != canonical_sha256(ack):
+                    ack02.append(f"{label}: envelope integrity.digest != canonical_sha256(inner ack body) (A-48)")
+            except ValueError as err:
+                ack02.append(f"{label}: inner ack body not canonically encodable: {err}")
     if arts.acks:
         results.append(_res("ACK-01", "Propagation ack schema and pack binding", "SPEC 1.2; propagation-ack.v0",
                             ack01, "ack schemas valid and bound to supplied packs"))
+        results.append(_res("ACK-02", "Propagation ack envelope integrity.digest preimage", "SPEC 1.2.7; A-48",
+                            ack02, "every ack envelope integrity.digest equals canonical_sha256(inner ack body)"))
     else:
         results.append(_skip("ACK-01", "Propagation ack schema and pack binding", "SPEC 1.2; propagation-ack.v0",
                              "no propagation ack supplied"))
-    results.append(_skip("ACK-02", "Propagation ack envelope integrity.digest preimage", "propagation-ack.v0",
-                         "ambiguity A-48 OPEN — PROTOCOL.md 4.4 does not pin wrapped vs inner ack preimage"))
+        results.append(_skip("ACK-02", "Propagation ack envelope integrity.digest preimage", "SPEC 1.2.7; A-48",
+                             "no propagation ack supplied"))
     return results
 
 

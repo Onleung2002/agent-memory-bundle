@@ -66,7 +66,7 @@ def _rfc8032_sign(seed_hex, message):
 
 
 def _make_record(record_id, body, lifecycle="active", priority="standard",
-                 sensitivity=None, exportable=True, extra=None):
+                 sensitivity=None, exportable=True, max_chars=4096, extra=None):
     rec = {
         "id": record_id,
         "kind": "fact",
@@ -80,7 +80,7 @@ def _make_record(record_id, body, lifecycle="active", priority="standard",
         "mbcp": {
             "load_policy": {
                 "priority": priority,
-                "max_chars": 4096,
+                "max_chars": max_chars,
                 "on_budget_exceed": "skip",
                 "merge": "append_first_wins",
             }
@@ -112,10 +112,14 @@ def _make_tombstone(target_id, deleted_at="2026-12-13T01:00:00Z", reason="erasur
 
 
 def _sign_envelope(body_key, body, seed_hex=RFC8032_TEST1_SEED):
+    # A-47 PINNED (Isaac ruling 2026-12-16): the envelope integrity.digest
+    # hashes the INNER body (not the {body_key: body} wrapper) and key_id
+    # hashes the RAW 32-byte pubkey — the known-vector fixture converged in
+    # R3-c together with the K2 demo and the mbcp runtime reading.
     pub_hex = _rfc8032_sign(seed_hex, b"")[0]
     body["attestation_pubkey"] = pub_hex
     body["key_id"] = hashlib.sha256(bytes.fromhex(pub_hex)).hexdigest()[:16]
-    integrity = {"algo": "sha256", "digest": rv.canonical_sha256({body_key: body})}
+    integrity = {"algo": "sha256", "digest": rv.canonical_sha256(body)}
     preimage = rv.canonical_bytes({body_key: body, "integrity": integrity})
     _, sig_hex = _rfc8032_sign(seed_hex, preimage)
     return {body_key: body, "integrity": integrity, "attestation_sig": sig_hex}
@@ -162,6 +166,20 @@ def _make_pack(source_root, tombstones, issued_at="2026-12-13T03:00:00Z"):
     return _sign_envelope("pack", pack)
 
 
+def _make_ack(pack, imported_at="2026-12-13T03:05:00Z"):
+    # A-48 PINNED (Isaac ruling 2026-12-16): the unsigned ack envelope
+    # integrity.digest hashes the INNER ack body, not the {"ack": ...}
+    # wrapper.
+    ack = {
+        "for_source_root": pack["pack"]["source_root"],
+        "pack_digest": pack["pack"]["pack_digest"],
+        "imported_tombstone_digests": pack["pack"]["tombstone_digests"],
+        "imported_at": imported_at,
+        "limitations": ["digest-chain binding only"],
+    }
+    return {"ack": ack, "integrity": {"algo": "sha256", "digest": rv.canonical_sha256(ack)}}
+
+
 def _clean_sample():
     tomb = _make_tombstone("rec-old", arts=["chunk:rec-old:0", "emb:rec-old"])
     rec_keep = _make_record("rec-keep", "unicode body: café ☃")
@@ -177,16 +195,7 @@ def _clean_sample():
         ["demo-bundle-a", "demo-bundle-b"],
     )
     pack = _make_pack("root-alpha", [tomb])
-    ack = {
-        "ack": {
-            "for_source_root": "root-alpha",
-            "pack_digest": pack["pack"]["pack_digest"],
-            "imported_tombstone_digests": pack["pack"]["tombstone_digests"],
-            "imported_at": "2026-12-13T03:05:00Z",
-            "limitations": ["digest-chain binding only"],
-        },
-        "integrity": {"algo": "sha256", "digest": rv.canonical_sha256({"ack": {}})},
-    }
+    ack = _make_ack(pack)
     return {"manifests": manifests, "store": store, "receipt": receipt, "pack": pack, "ack": ack}
 
 
@@ -272,15 +281,18 @@ def test_rv_04_clean_signed_sample_all_derived_pass():
         report = json.loads(out_path.read_text(encoding="utf-8"))
         s = report["summary"]
         assert s["fail"] == 0 and s["ok"] is True
-        assert s["pass"] == 26, s
-        assert s["skip"] == 16
+        # R3-c: 10 former SKIP legs DERIVED per A-34/35/40/46/47/48/49
+        # rulings — 36 DERIVED pass; 6 NOT DERIVED remain (X-01..04, L-01,
+        # P-06) plus B-01/B-02/B-03 skip for want of load-path bundles.
+        assert s["pass"] == 33, s
+        assert s["skip"] == 9
         assert s["pass"] + s["fail"] + s["skip"] == s["total"] == 42
-        # R-02/P-02 preimage/mirror legs are NOT DERIVED (A-49 OPEN) skips;
-        # R-05 reconciles against the co-supplied manifests.
-        for cid in ("R-02", "P-02"):
-            assert _check(report, cid)["status"] == "skip"
-            assert "A-49 OPEN" in _check(report, cid)["reason"]
+        # A-49/A-47/A-48 preimage + mirror legs now enforce on the sample.
+        for cid in ("R-02", "P-02", "R-08", "L-03", "P-05", "ACK-02"):
+            assert _check(report, cid)["status"] == "pass", _check(report, cid)
         assert _check(report, "R-05")["status"] == "pass"
+        skipped = {c["id"] for c in report["checks"] if c["status"] == "skip"}
+        assert skipped == {"X-01", "X-02", "X-03", "X-04", "L-01", "P-06", "B-01", "B-02", "B-03"}, skipped
         for check in report["checks"]:
             assert check["clauses"], check
 
@@ -322,8 +334,9 @@ def test_rv_06_k2_negative_fixtures_interface_consistency():
             bad_id = case["expect"]["dropped_ids"][0]
             assert bad_id in c03["reason"], (cid, c03["reason"])
 
-        # 3: receipt.reason tamper -> signed receipt fails L-02; envelope digest
-        # preimage itself is R-08 SKIP under A-47 OPEN (friction f17).
+        # 3: receipt.reason tamper -> signed receipt fails L-02 AND R-08
+        # (A-47 PINNED: envelope digest over the inner receipt body, so a
+        # body tamper breaks integrity.digest even before the signature).
         case = cases["NEG-DIGEST-03"]
         sample = _clean_sample()
         tampered = copy.deepcopy(sample["receipt"])
@@ -332,15 +345,16 @@ def test_rv_06_k2_negative_fixtures_interface_consistency():
         proc, report = _verify_obj({"receipt": tampered}, tmp_path, "NEG-DIGEST-03.json")
         assert proc.returncode == 1
         assert _check(report, "L-02")["status"] == "fail"
-        assert _check(report, "R-08")["status"] == "skip"
-        assert "A-47 OPEN" in _check(report, "R-08")["reason"]
-        # Unsigned K2 demo receipt: A-47 skip means envelope digest tamper is
-        # NOT independently caught without L4 — recorded honestly (f17).
+        assert _check(report, "R-08")["status"] == "fail"
+        assert "A-47" in _check(report, "R-08")["reason"]
+        # Unsigned K2 demo receipt (wrapper-digest era fixture): A-47
+        # convergence is R3-c demo scope; until then the demo envelope
+        # fails R-08 as well as L-02 (honest placeholder, f16/f17).
         rs = _load_module("k2_refstore_for_neg03", REFSTORE_PATH)
         demo_env = copy.deepcopy(rs.demo_state()["receipt"])
         demo_env["receipt"]["reason"] = "tampered reason"
         _, unsigned_report = _verify_obj({"receipt": demo_env}, tmp_path, "NEG-DIGEST-03-unsigned.json")
-        assert _check(unsigned_report, "R-08")["status"] == "skip"
+        assert _check(unsigned_report, "R-08")["status"] == "fail"
         assert _check(unsigned_report, "L-02")["status"] == "fail"
 
         # 4: store-tombstoned id resurrection (case-variant, fresh digest) -> W-01.
@@ -470,15 +484,41 @@ def test_rv_09_receipt_tombstone_and_inventory_digest_gates():
     sample = _clean_sample()
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        # Valid hex64 but wrong tombstone_digest preimage: R-02 is NOT
-        # DERIVED (A-49 OPEN) so it skips rather than fails; the signed
-        # envelope is still caught by L-02.
+        # Wrong tombstone_digest preimage now FAILS R-02 (A-49 PINNED),
+        # and the signed envelope is also caught by L-02.
         bad_ts = copy.deepcopy(sample)
         bad_ts["receipt"]["receipt"]["tombstone_digest"] = "0" * 64
         _, r1 = _verify_obj(bad_ts, tmp_path, "bad_ts.json")
-        assert _check(r1, "R-02")["status"] == "skip"
-        assert "A-49 OPEN" in _check(r1, "R-02")["reason"]
+        assert _check(r1, "R-02")["status"] == "fail"
+        assert "A-49" in _check(r1, "R-02")["reason"]
         assert _check(r1, "L-02")["status"] == "fail"
+
+        # Mirror break: top-level target_id diverging from the embedded
+        # tombstone is field-level forgery under A-49 (named, not a
+        # silent journal lookup miss).
+        bad_mirror = copy.deepcopy(sample)
+        bad_mirror["receipt"]["receipt"]["target_id"] = "rec-rewritten"
+        _, r1m = _verify_obj(bad_mirror, tmp_path, "bad_mirror.json")
+        assert _check(r1m, "R-02")["status"] == "fail"
+        assert "mirror" in _check(r1m, "R-02")["reason"]
+
+        # Envelope digest reverted to the {"receipt": ...} wrapper: R-08
+        # fails (A-47), and the signature no longer verifies either.
+        bad_env = copy.deepcopy(sample)
+        body = bad_env["receipt"]["receipt"]
+        bad_env["receipt"]["integrity"]["digest"] = rv.canonical_sha256({"receipt": body})
+        _, r1w = _verify_obj(bad_env, tmp_path, "bad_wrapper.json")
+        assert _check(r1w, "R-08")["status"] == "fail"
+        assert "A-47" in _check(r1w, "R-08")["reason"]
+        assert _check(r1w, "L-02")["status"] == "fail"
+
+        # key_id over the hex TEXT instead of the raw key bytes: L-03.
+        bad_kid = copy.deepcopy(sample)
+        pub = bad_kid["receipt"]["receipt"]["attestation_pubkey"]
+        bad_kid["receipt"]["receipt"]["key_id"] = hashlib.sha256(pub.encode("ascii")).hexdigest()[:16]
+        _, r1k = _verify_obj(bad_kid, tmp_path, "bad_keyid.json")
+        assert _check(r1k, "L-03")["status"] == "fail"
+        assert "A-47" in _check(r1k, "L-03")["reason"]
 
         # Schema-pinned hex64 pattern on tombstone_digest is still DERIVED.
         bad_fmt = copy.deepcopy(sample)
@@ -531,22 +571,15 @@ def test_rv_11_propagation_pack_binds_source_root_and_ack():
     pack_a = _make_pack("root-a", [tomb])
     pack_b = _make_pack("root-b", [tomb])
     assert pack_a["pack"]["pack_digest"] != pack_b["pack"]["pack_digest"]
-    ack = {
-        "ack": {
-            "for_source_root": "root-a",
-            "pack_digest": pack_a["pack"]["pack_digest"],
-            "imported_tombstone_digests": pack_a["pack"]["tombstone_digests"],
-            "imported_at": "2026-12-13T03:05:00Z",
-            "limitations": ["digest-chain binding only"],
-        },
-        "integrity": {"algo": "sha256", "digest": rv.canonical_sha256({"ack": {}})},
-    }
+    ack = _make_ack(pack_a)
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         _, ok = _verify_obj({"pack": pack_a, "ack": ack}, tmp_path, "pack_ack_ok.json")
         assert _check(ok, "P-03")["status"] == "pass" and _check(ok, "ACK-01")["status"] == "pass"
-        assert _check(ok, "P-02")["status"] == "skip"
-        assert "A-49 OPEN" in _check(ok, "P-02")["reason"]
+        # A-49/A-47/A-48 legs pass on the well-formed fixture.
+        assert _check(ok, "P-02")["status"] == "pass"
+        assert _check(ok, "P-05")["status"] == "pass"
+        assert _check(ok, "ACK-02")["status"] == "pass"
         bad_pack = copy.deepcopy(pack_a)
         bad_pack["pack"]["pack_digest"] = pack_b["pack"]["pack_digest"]
         _, bad = _verify_obj({"pack": bad_pack, "ack": ack}, tmp_path, "pack_bad.json")
@@ -556,6 +589,33 @@ def test_rv_11_propagation_pack_binds_source_root_and_ack():
         bad_digests["pack"]["tombstone_digests"] = ["not-hex64"]
         _, bad_p02 = _verify_obj({"pack": bad_digests}, tmp_path, "pack_bad_digests.json")
         assert _check(bad_p02, "P-02")["status"] == "fail"
+        assert "hex64" in _check(bad_p02, "P-02")["reason"]
+        # A-49: an UNSORTED digest list must not be silently repaired by
+        # the verifier (mbcp gate-order precedent, R3-b3). Needs two
+        # tombstones so the reversal actually changes the order.
+        tomb_2 = _make_tombstone("rec-older", arts=["emb:2"])
+        pack_two = _make_pack("root-two", [tomb, tomb_2])
+        assert len(pack_two["pack"]["tombstone_digests"]) == 2
+        unsorted = copy.deepcopy(pack_two)
+        unsorted["pack"]["tombstone_digests"] = list(reversed(unsorted["pack"]["tombstone_digests"]))
+        _, bad_sorted = _verify_obj({"pack": unsorted}, tmp_path, "pack_unsorted.json")
+        assert _check(bad_sorted, "P-02")["status"] == "fail"
+        assert "pre-sorted" in _check(bad_sorted, "P-02")["reason"]
+        # Same two-tombstone pack, honestly built, passes P-02/P-05.
+        _, two_ok = _verify_obj({"pack": pack_two}, tmp_path, "pack_two_ok.json")
+        assert _check(two_ok, "P-02")["status"] == "pass"
+        # A-47: wrapper envelope digest on the pack fails P-05.
+        bad_wrapper = copy.deepcopy(pack_a)
+        bad_wrapper["integrity"]["digest"] = rv.canonical_sha256({"pack": bad_wrapper["pack"]})
+        _, bad_wrap = _verify_obj({"pack": bad_wrapper}, tmp_path, "pack_wrapper.json")
+        assert _check(bad_wrap, "P-05")["status"] == "fail"
+        assert "A-47" in _check(bad_wrap, "P-05")["reason"]
+        # A-48: wrapper envelope digest on the ack fails ACK-02.
+        bad_ack = _make_ack(pack_a)
+        bad_ack["integrity"]["digest"] = rv.canonical_sha256({"ack": bad_ack["ack"]})
+        _, bad_ack_r = _verify_obj({"pack": pack_a, "ack": bad_ack}, tmp_path, "ack_wrapper.json")
+        assert _check(bad_ack_r, "ACK-02")["status"] == "fail"
+        assert "A-48" in _check(bad_ack_r, "ACK-02")["reason"]
 
 
 def test_rv_12_usage_errors_exit_2():
@@ -600,3 +660,126 @@ def test_rv_14_manifest_artifact_pins_recomputed():
     for rel in ("reference_verifier.py", "verifier_checks_catalog.md", "README.md"):
         digest = hashlib.sha256((REPO_ROOT / "starter_kit" / rel).read_bytes()).hexdigest()
         assert artifacts["files"][rel] == digest, rel
+
+
+# ------------------------------------------- R3-c DERIVED conversion pins
+
+
+def _load_ok_bundle_set():
+    """One consistent bundles+load_result pair for the B-01/02/03 pass leg."""
+    rec = _make_record("rec-a", "hello", priority="standard", max_chars=4096)
+    manifest = _make_manifest("b1", [rec])
+    load_result = {"records": [rec], "dropped_ids": []}
+    return {"bundles": [manifest], "load_result": load_result}
+
+
+def test_rv_15_a34_a35_a40_w06_derived_checks_fire():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+
+        # Pass leg: consistent bundles + load_result -> B-01/B-02/B-03 pass.
+        _, ok = _verify_obj(_load_ok_bundle_set(), tmp_path, "b_ok.json")
+        assert _check(ok, "B-01")["status"] == "pass", _check(ok, "B-01")
+        assert _check(ok, "B-02")["status"] == "pass", _check(ok, "B-02")
+        assert _check(ok, "B-03")["status"] == "pass", _check(ok, "B-03")
+
+        # A-40 red leg: load-path manifest without bundle.id is rejected
+        # (the empty-string sort key is not tolerated).
+        no_bid = _make_manifest("b1", [_make_record("rec-a", "hello")])
+        del no_bid["bundle"]["id"]
+        _, bad_b03 = _verify_obj({"bundles": [no_bid]}, tmp_path, "b03.json")
+        assert _check(bad_b03, "B-03")["status"] == "fail"
+        assert "A-40" in _check(bad_b03, "B-03")["reason"]
+
+        # A-34 red leg: class budget computed from PRE-MERGE copies gives
+        # min(5, 4096)=5 and would admit 10 chars; the winner-only budget
+        # is min(4096)=4096... build the discriminating shape instead:
+        # winners rec-a (max_chars 5) and rec-b (max_chars 50) -> pool 5;
+        # a load_result claiming 10 loaded chars in that class is a lie
+        # under the winner-only reading.
+        rec_a = _make_record("rec-a", "12345", priority="standard", max_chars=5)
+        rec_b = _make_record("rec-b", "67890", priority="standard", max_chars=50)
+        manifest = _make_manifest("b1", [rec_a, rec_b])
+        fake_loaded = copy.deepcopy(rec_b)
+        fake_loaded["body"] = "6789012345"  # 10 chars, digest still valid
+        fake_loaded["integrity"]["digest"] = rv.canonical_sha256("6789012345")
+        _, bad_b01 = _verify_obj(
+            {"bundles": [manifest], "load_result": {"records": [rec_a, fake_loaded], "dropped_ids": []}},
+            tmp_path, "b01.json",
+        )
+        assert _check(bad_b01, "B-01")["status"] == "fail"
+        assert "A-34" in _check(bad_b01, "B-01")["reason"]
+
+        # A-35 red leg: two manifests sharing bundle.id both carry a copy
+        # of rec-x; a load_result containing the LOSER copy means one
+        # duplicate manifest was eliminated pre-merge.
+        copy_m1 = _make_record("rec-x", "from m1")
+        copy_m2 = _make_record("rec-x", "from m2")
+        m1 = _make_manifest("dup-b", [copy_m1])
+        m2 = _make_manifest("dup-b", [copy_m2])
+        winners = rv.recompute_merge_winners([m1, m2])
+        winner_copy = winners[rv.normalize_id("rec-x")]
+        loser = copy.deepcopy(copy_m1 if winner_copy is copy_m2 else copy_m2)
+        _, bad_b02 = _verify_obj(
+            {"bundles": [m1, m2], "load_result": {"records": [loser], "dropped_ids": []}},
+            tmp_path, "b02.json",
+        )
+        assert _check(bad_b02, "B-02")["status"] == "fail"
+        assert "A-35" in _check(bad_b02, "B-02")["reason"]
+        # Sanity: loading the actual winner passes B-02.
+        _, good_b02 = _verify_obj(
+            {"bundles": [m1, m2], "load_result": {"records": [winner_copy], "dropped_ids": []}},
+            tmp_path, "b02_ok.json",
+        )
+        assert _check(good_b02, "B-02")["status"] == "pass"
+
+        # A-34 discriminating pass leg: a duplicate-id LOSER copy declaring
+        # max_chars=1 must NOT shrink the class budget. The winner carries
+        # max_chars=4096 and a 10-char body; under the PINNED winner-only
+        # reading the pool is 4096 and the load is admissible; under the
+        # rejected pre-merge reading the pool would be 1 and it would not.
+        # The merge winner is the greatest whole-record digest (A-33), so
+        # the loser body is picked from a fixed candidate list as the first
+        # value that loses to the big copy (deterministic, no wall clock).
+        big = None
+        for loser_body in ("tiny loser copy", "x", "loser copy a", "abc", "b"):
+            big = _make_record("rec-x", "0123456789", priority="standard", max_chars=4096)
+            small = _make_record("rec-x", loser_body, priority="standard", max_chars=1)
+            mb = _make_manifest("b-big", [big])
+            ms = _make_manifest("b-small", [small])
+            winner_x = rv.recompute_merge_winners([mb, ms])[rv.normalize_id("rec-x")]
+            if winner_x is big:
+                break
+        else:
+            raise AssertionError("no fixed loser body lost the merge — fixture list exhausted")
+        _, disc_b01 = _verify_obj(
+            {"bundles": [mb, ms], "load_result": {"records": [big], "dropped_ids": []}},
+            tmp_path, "b01_discriminating.json",
+        )
+        assert _check(disc_b01, "B-01")["status"] == "pass", _check(disc_b01, "B-01")
+
+        # W-06 red leg: a manifest-level retention_window violating
+        # schemas/manifest.v0.json (missing disposition) fails W-06.
+        rec = _make_record("rec-a", "hello")
+        bad_rw = _make_manifest("b1", [rec])
+        bad_rw["retention_window"] = {
+            "trigger": {"type": "record_created"},
+            "duration": {"number": 30, "unit": "days", "none": False},
+            "deadline_type": "relative_offset",
+        }
+        _, bad_w06 = _verify_obj(bad_rw, tmp_path, "w06.json")
+        assert _check(bad_w06, "W-06")["status"] == "fail"
+        assert "disposition" in _check(bad_w06, "W-06")["reason"]
+
+        # W-06 pass leg: a schema-valid retention_window evaluates clean
+        # (manifest.v0.json also widened W-04's allowed manifest keys).
+        good_rw = _make_manifest("b1", [rec])
+        good_rw["retention_window"] = {
+            "trigger": {"type": "record_created"},
+            "duration": {"number": 30, "unit": "days", "none": False},
+            "deadline_type": "relative_offset",
+            "disposition": "erase",
+        }
+        _, good_w06 = _verify_obj(good_rw, tmp_path, "w06_ok.json")
+        assert _check(good_w06, "W-06")["status"] == "pass"
+        assert _check(good_w06, "W-04")["status"] == "pass"
