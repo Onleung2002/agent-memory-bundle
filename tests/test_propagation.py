@@ -35,6 +35,8 @@ import os
 import tempfile
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
 from m2_helpers import DELETED_AT, OWNER
 
 import mbcp.propagation as propagation_module
@@ -765,3 +767,25 @@ def test_ack_limitations_state_verified_pack_unsigned_ack_wording():
     assert "authorized-source accept-list" in joined
     assert "not independently signed" in joined
     assert "digest-chain integrity only" in joined
+
+
+# -- A-44 (K1 ruling gap): queue order != id order fixture pin -----------------
+
+def test_prp05_queue_order_reversal_scenario_shape_pinned():
+    # PRP-05 is the R3-c A-44 fixture: a re-signed pack whose tombstone
+    # queue order was reversed must apply identically at the destination.
+    # Pin the scenario shape so it cannot be silently deleted, downgraded
+    # to core, or stripped of its reversal flag (which would make the
+    # fixture vacuous). The discriminating digest constants are pinned in
+    # the scenario comment: export order is [rec-003, rec-002] (canonical
+    # digest ascending), the reversed order is [rec-002, rec-003] — two
+    # genuinely different queue orders, one apply result.
+    scenario = json.loads(
+        (REPO_ROOT / "tests" / "scenarios" / "prp-05.yaml").read_text(encoding="utf-8")
+    )
+    assert scenario["id"] == "PRP-05"
+    assert scenario["level"] == "harness"
+    assert scenario["op"] == "propagate"
+    assert scenario["input"]["resign_reversed"] is True
+    assert [d["target_id"] for d in scenario["input"]["delete"]] == ["rec-002", "rec-003"]
+    assert scenario["expect"]["dest_record_ids"] == ["rec-001", "rec-004"]

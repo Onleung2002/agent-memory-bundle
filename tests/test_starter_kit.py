@@ -44,8 +44,12 @@ REPO_SCENARIO_DIR = REPO_ROOT / "tests" / "scenarios"
 # (RET-01/02/03, EPR-01/02) joined the harness tier, so the repo-side
 # harness count moves 7 -> 12. Core is untouched (27) and the kit
 # snapshot is untouched (R3-c scope) — sc_kit_31 stays green.
+# R3-c re-pin (declared): the A-44 fixture PRP-05 (reversed re-signed
+# pack queue order applies identically) joined the harness tier, so the
+# repo-side harness count moves 12 -> 13. Core untouched (27); the kit
+# snapshot stays 27 because PRP-05 is harness tier (f21).
 CORE_COUNT = 27
-HARNESS_COUNT = 12
+HARNESS_COUNT = 13
 SNAPSHOT_COUNT = 27
 
 

@@ -255,6 +255,16 @@ def _load_harness_api():
             "mbcp.attestation.key_id_for_pubkey is not callable"
         )
     api.key_id_for_pubkey = key_id
+    # R3-c (A-44 fixture, PRP-05): re-signing a reversed tombstone queue
+    # needs the source root keypair and the envelope signer (SPEC 1.2.6).
+    for name in ("load_keypair", "sign_envelope"):
+        fn = getattr(attestation, name, None)
+        if not callable(fn):
+            raise ContractError(
+                "harness (L1-L4 reference) surface incomplete: "
+                f"mbcp.attestation.{name} is not callable"
+            )
+        setattr(api, name, fn)
     # R3-b3: retention_window verification face (SPEC 3.1). Resolved from
     # mbcp.bundle explicitly — mbcp.__init__ is outside the R3-b3 change
     # surface.
@@ -429,6 +439,24 @@ def _check_propagate(core, harness, scenario, expect):
             )
             if scenario["input"].get("tamper") == "first-tombstone-reason":
                 pack["pack"]["tombstones"][0]["reason"] += " (tampered)"
+            if scenario["input"].get("resign_reversed"):
+                # A-44 (K1 ruling gap fixture, R3-c): reverse the pack's
+                # tombstone queue order, then re-bind the envelope digest
+                # and re-sign with the source root key, so the pack is a
+                # VALID artifact whose queue order differs from the
+                # export (canonical-digest) order. The destination apply
+                # result must be identical — tombstone apply is an
+                # order-insensitive set operation (tombstone-first merge,
+                # SPEC 1.2) — and this fixture pins that. (PRP-05 picks
+                # ids/digests so the reversed order also differs from id
+                # lexical order; see the scenario comment.)
+                if len(pack["pack"]["tombstones"]) < 2:
+                    return ["resign_reversed requires a pack with at least two tombstones"]
+                pack["pack"]["tombstones"] = list(reversed(pack["pack"]["tombstones"]))
+                keypair = harness.load_keypair(source.root)
+                if keypair is None:
+                    return ["resign_reversed: source root has no keypair to re-sign with"]
+                pack = harness.sign_envelope(pack, keypair, body_field="pack")
             # M4 Round B (SPEC 1.2.7): intake is fail-closed — unless the
             # scenario explicitly models an unauthorized root, authorize
             # the pack's source key at the destination before import
