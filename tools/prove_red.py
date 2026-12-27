@@ -761,6 +761,99 @@ CASES = [
             "tests/test_propagation.py::test_import_rejects_unsorted_tombstone_digests_r3b2_a49",
         ],
     },
+    # ------------------------------------------------------------------
+    # R3-b3 (SPEC 1.2.9 / 1.2.11 / 1.3.1 / 3.1)
+    # ------------------------------------------------------------------
+    {
+        "name": "retention-hold-gate-removed",
+        # SPEC 3.1 enforcement point 1: hold.active == true must refuse
+        # deletion (a held record is never destroyed). Patch size: the
+        # gate is one exact condition line in _enforce_retention_boundary.
+        "patches": [
+            (
+                "mbcp/deletion.py",
+                '        if isinstance(hold, dict) and hold.get("active") is True:\n',
+                '        if False and isinstance(hold, dict) and hold.get("active") is True:\n',
+            )
+        ],
+        "specs": [
+            "tests/test_retention_window.py::test_delete_refused_under_active_hold_and_permanent_retention",
+        ],
+    },
+    {
+        "name": "actor-executor-uniqueness-removed",
+        # SPEC 1.2.11: a present actors block MUST name exactly one
+        # executor. >1 keeps the multi-executor reject but admits
+        # executor-less blocks. Patch size: one condition line.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                "        if executors != 1:\n",
+                "        if executors > 1:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_actors_block.py::test_actors_must_contain_exactly_one_executor",
+        ],
+    },
+    {
+        "name": "retention-due-date-recompute-removed",
+        # SPEC 3.1 verification face: due_date recomputed from
+        # trigger + duration and matching must yield evidence_grade
+        # "recomputed"; declared-only is "declared". Disabling the whole
+        # recompute branch makes a matching schedule report "declared"
+        # (declared 照過). Patch size: one guard line.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                "        if recomputed is not None:\n",
+                "        if False and recomputed is not None:\n",
+            )
+        ],
+        "specs": [
+            "tests/test_retention_window.py::test_verify_recomputes_due_date_match_grade",
+        ],
+    },
+    {
+        "name": "journal-replay-void-mapping-removed",
+        # SPEC 1.2.11 rollback rejection: a journal that fails monotonic
+        # replay must mark the tombstone-set-dependent property void.
+        # This is the PROPERTY-layer mapping (never a load-level reject):
+        # without it a rollback silently disappears from the report.
+        # Patch size: one elif condition line.
+        "patches": [
+            (
+                "mbcp/deletion.py",
+                '            elif not replay["ok"]:\n',
+                '            elif False and not replay["ok"]:\n',
+            )
+        ],
+        "specs": [
+            "tests/test_journal_replay.py::test_property_report_rollback_marks_tombstone_properties_void",
+        ],
+    },
+    {
+        "name": "journal-pos-load-overreject",
+        # Layer-discipline direction (b): a well-formed journal_pos is
+        # ordinary data on the LOAD path (rollback rejection is a
+        # property-level verdict, never a load-level rejection).
+        # Over-rejecting journal_pos at load must turn red. Patch size:
+        # a three-line insert after the block check.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                "    _check_erasure_class_block(tombstone, path)\n"
+                "    return tombstone\n",
+                "    _check_erasure_class_block(tombstone, path)\n"
+                '    if tombstone.get("journal_pos") is not None:\n'
+                '        raise LoadValidationError(f"{path}: journal_pos rejected at load")\n'
+                "    return tombstone\n",
+            )
+        ],
+        "specs": [
+            "tests/test_journal_replay.py::test_load_accepts_journal_pos_carrying_data",
+        ],
+    },
 ]
 
 

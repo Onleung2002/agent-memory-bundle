@@ -1,0 +1,87 @@
+{
+  "id": "RET-03",
+  "spec_version": "0.1",
+  "level": "harness",
+  "title": "retention_window: overdue confirmation records overdue_since + overdue_alerts; load() warns",
+  "op": "retention",
+  "input": {
+    "now": "2026-12-25T00:00:00Z",
+    "checkpoint": true,
+    "bundles": [
+      {
+        "bundle": {
+          "id": "ret-03-b1"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-ret03",
+            "kind": "fact",
+            "body": "overdue record body",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-12-25T00:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "02e4e1f997f4cd06c481df68892fb5855c078781667cc55363d7bdc4917b620f"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": [],
+        "retention_window": {
+          "trigger": {
+            "type": "record_created"
+          },
+          "duration": {
+            "number": 30,
+            "unit": "days",
+            "none": false
+          },
+          "deadline_type": "relative_offset",
+          "disposition": "erase",
+          "confirmation_period": {
+            "number": 7,
+            "unit": "days"
+          },
+          "due_date": "2026-11-01T00:00:00Z",
+          "confirmation_due_date": "2026-11-08T00:00:00Z"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "overdue": {
+      "ret-03-b1": {
+        "overdue_since": "2026-11-08T00:00:00Z",
+        "overdue_alerts": [
+          "2026-12-25T00:00:00Z"
+        ]
+      }
+    },
+    "retention": {
+      "ret-03-b1": {
+        "overdue": true,
+        "evidence_grade": "declared"
+      }
+    },
+    "load_warnings": 1
+  }
+}

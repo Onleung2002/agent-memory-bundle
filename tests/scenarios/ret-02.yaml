@@ -1,0 +1,79 @@
+{
+  "id": "RET-02",
+  "spec_version": "0.1",
+  "level": "harness",
+  "title": "retention_window: active hold refuses deletion (held record never destroyed)",
+  "op": "retention",
+  "input": {
+    "now": "2026-12-25T00:00:00Z",
+    "bundles": [
+      {
+        "bundle": {
+          "id": "ret-02-b1"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-ret02",
+            "kind": "fact",
+            "body": "held record body",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-12-25T00:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "185c6bcf485e43d143c2079f7caf1d5d7852bf0fd0bfb9969bdd0e7bc8b8d0bf"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": [],
+        "retention_window": {
+          "trigger": {
+            "type": "record_created"
+          },
+          "duration": {
+            "number": 30,
+            "unit": "days",
+            "none": false
+          },
+          "deadline_type": "relative_offset",
+          "disposition": "erase",
+          "confirmation_period": {
+            "number": 7,
+            "unit": "days"
+          },
+          "hold": {
+            "active": true,
+            "mandate": "litigation hold 2026-12"
+          }
+        }
+      }
+    ],
+    "delete": {
+      "bundle_id": "ret-02-b1",
+      "target_id": "rec-ret02",
+      "reason": "user request"
+    }
+  },
+  "expect": {
+    "error": "RetentionRejectedError"
+  }
+}

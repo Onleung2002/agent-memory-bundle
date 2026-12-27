@@ -1,0 +1,167 @@
+{
+  "id": "EPR-02",
+  "spec_version": "0.1",
+  "level": "harness",
+  "title": "erasure property report: journal rollback (dropped middle line) marks P2 void, never pass",
+  "op": "ereport",
+  "input": {
+    "now": "2026-12-25T00:00:00Z",
+    "bundles": [
+      {
+        "bundle": {
+          "id": "epr-02-b1"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-epr02a",
+            "kind": "fact",
+            "body": "record a",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-12-25T00:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "abea01f76dfa51629f3b0cbcdb7fcc0dff805663ddef5ac471ecf96cb2d7c112"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-epr02b",
+            "kind": "fact",
+            "body": "record b",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-12-25T00:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "d7dcf8302ecd1431f4b861fdb9e98a4b3a269c69c22e5308948e24a6d7a9b21d"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-epr02c",
+            "kind": "fact",
+            "body": "record c",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-12-25T00:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "f0082e40375fdd1af645351dec4b261341ba629a78d025886abfcef91e74d0c2"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      }
+    ],
+    "delete": {
+      "bundle_id": "epr-02-b1",
+      "target_id": "rec-epr02a",
+      "reason": "user request",
+      "erasure_class": "access_withdrawal",
+      "erasure_preconditions": {
+        "key_material_retained": true
+      },
+      "journal_pos": {
+        "line": 1,
+        "prev_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "chain_digest": "42b2c11942e6f4d3d0b20a86e24b9c2e6ca56f4db124e45a5d9d91a07ea1aece"
+      }
+    },
+    "extra_deletes": [
+      {
+        "bundle_id": "epr-02-b1",
+        "target_id": "rec-epr02b",
+        "reason": "user request",
+        "journal_pos": {
+          "line": 2,
+          "prev_digest": "42b2c11942e6f4d3d0b20a86e24b9c2e6ca56f4db124e45a5d9d91a07ea1aece",
+          "chain_digest": "0b5c9e7463e6e53282832eabe85d15ee44fac8a5a77f166aefbac253276e9b2f"
+        }
+      },
+      {
+        "bundle_id": "epr-02-b1",
+        "target_id": "rec-epr02c",
+        "reason": "user request",
+        "journal_pos": {
+          "line": 3,
+          "prev_digest": "0b5c9e7463e6e53282832eabe85d15ee44fac8a5a77f166aefbac253276e9b2f",
+          "chain_digest": "b4eee2fffca9674197da86f09d832df3258cf6e96f81ea2539939da117c42247"
+        }
+      }
+    ],
+    "journal_rewrite": "drop_middle"
+  },
+  "expect": {
+    "properties": {
+      "P1": "pass",
+      "P2": "void",
+      "P3": "pass",
+      "P4": "pass",
+      "P5": "not-exercised",
+      "P6": "not-exercised",
+      "P7": "not-exercised"
+    },
+    "causes": {
+      "P2": "journal-replay-failed"
+    },
+    "erasure_class": {
+      "class": "access_withdrawal",
+      "evidence_grade": "declared",
+      "verified": false
+    }
+  }
+}

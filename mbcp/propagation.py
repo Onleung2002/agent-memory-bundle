@@ -84,7 +84,11 @@ from .attestation import (
     check_authorization,
     sign_envelope,
 )
-from .bundle import validate_tombstone
+from .bundle import (
+    _check_erasure_class_block,
+    _nonempty_str,
+    validate_tombstone,
+)
 from .canonical import (
     NonFiniteConstantError,
     canonical_bytes,
@@ -243,6 +247,33 @@ def _validate_pack(pack):
         raise PackValidationError(
             "pack integrity digest does not match the pack body (tampered)"
         )
+    # 5. R3-b3 (SPEC 1.2.11): tombstones carrying declaration blocks are
+    #    runtime-checked here (per-class preconditions, exactly-one
+    #    executor), and at L2+ the single executor MUST correspond to the
+    #    signing root key — the pack body's own key_id. The signature and
+    #    the accept-list already ran above; this binds actor attribution
+    #    to the key that actually signed.
+    for i, tombstone in enumerate(body["tombstones"]):
+        if not isinstance(tombstone, dict):
+            continue
+        _check_erasure_class_block(
+            tombstone, f"$.pack.tombstones[{i}]", PackValidationError
+        )
+        actors = tombstone.get("actors")
+        if actors:
+            executor = [
+                actor for actor in actors if actor["role"] == "executor"
+            ]
+            if (
+                executor
+                and _nonempty_str(executor[0]["who"].get("key_id"))
+                and executor[0]["who"]["key_id"] != body["key_id"]
+            ):
+                raise PackValidationError(
+                    f"tombstone {i} actors.executor.who.key_id does not "
+                    "match the pack signing root key (SPEC 1.2.11 L2+ "
+                    "binding)"
+                )
     return body
 
 

@@ -106,6 +106,53 @@ scenario cannot express two roots), runs the deletes on the source, exports
 a propagation pack, imports it into the destination, then re-reads the
 destination manifests and load()s them — all through the public API.
 
+The retention op (R3-b3, SPEC 1.3.1 / §3.1) builds one real service root;
+input bundles carry a manifest-level retention_window. All time is
+injected via ``input.now`` (no wall-clock reads):
+
+    {
+      "id": "RET-02",
+      "level": "harness",
+      "title": "active hold refuses destruction",
+      "op": "retention",
+      "input": {
+        "now": "2026-12-25T00:00:00Z",          # injected clock
+        "base_time": "...",                     # optional recompute base
+        "bundles": [...],                       # put_bundle'd manifests
+        "delete": {"bundle_id": "...", "target_id": "...", "reason": "..."},
+        "checkpoint": true                       # optional checkpoint run
+      },
+      "expect": {
+        "error": "RetentionRejectedError",      # optional delete refusal
+        "retention": {"<bundle-id>": {"evidence_grade": "recomputed",
+                                      "due_date": "...",
+                                      "due_date_match": true,
+                                      "overdue": false}},
+        "overdue": {"<bundle-id>": {"overdue_since": "...",
+                                    "overdue_alerts": ["..."]}},
+        "load_warnings": 1                       # load(now=) warning count
+      }
+    }
+
+The ereport op (R3-b3, SPEC 1.2.10 / 1.2.11) runs the delete through the
+public API (declaration blocks ride in ``input.delete``), optionally
+rewrites the journal out-of-band (``"journal_rewrite": "drop_middle"``
+models a rollback of a 3-line journal), then compares the P1–P7
+verdicts/causes and the erasure_class section (declared keys only):
+
+    {
+      "id": "EPR-01",
+      "level": "harness",
+      "op": "ereport",
+      "input": {"bundles": [...], "delete": {...}},
+      "expect": {
+        "properties": {"P1": "pass", "P5": "not-exercised", ...},
+        "causes": {"P5": "l3-not-implemented", ...},
+        "erasure_class": {"class": "access_withdrawal",
+                          "evidence_grade": "declared"}
+      }
+    }
+
 Usage:
     python3 tools/run_scenarios.py            # all scenarios, reference impl
     python3 tools/run_scenarios.py --tier core
@@ -154,6 +201,8 @@ OP_TIER = {
     "supersede": "harness",
     "regen": "harness",
     "propagate": "harness",
+    "retention": "harness",
+    "ereport": "harness",
 }
 
 
@@ -206,6 +255,17 @@ def _load_harness_api():
             "mbcp.attestation.key_id_for_pubkey is not callable"
         )
     api.key_id_for_pubkey = key_id
+    # R3-b3: retention_window verification face (SPEC 3.1). Resolved from
+    # mbcp.bundle explicitly — mbcp.__init__ is outside the R3-b3 change
+    # surface.
+    bundle_module = importlib.import_module("mbcp.bundle")
+    verify_retention_window = getattr(bundle_module, "verify_retention_window", None)
+    if not callable(verify_retention_window):
+        raise ContractError(
+            "harness (L1-L4 reference) surface incomplete: "
+            "mbcp.bundle.verify_retention_window is not callable"
+        )
+    api.verify_retention_window = verify_retention_window
     return api
 
 
@@ -620,12 +680,166 @@ def _check_regen(core, harness, scenario, expect):
     return failures
 
 
+def _check_retention(core, harness, scenario, expect):
+    """Retention story (SPEC 1.3.1 / §3.1, R3-b3): real service root with
+    a fixed clock; the manifests carry a manifest-level retention_window.
+    Optional delete (expected-error stories: an active hold or a
+    retain_permanently disposition refuses the deletion typed), optional
+    checkpoint (overdue marker recording), then per-bundle verification
+    via the service's verify_retention face and a load-time warning
+    count. All time is injected (``input.now``) — no wall-clock reads.
+    """
+    failures = []
+    inp = scenario["input"]
+    fixed_now = inp.get("now", "2026-11-06T00:00:00Z")
+    with tempfile.TemporaryDirectory() as tmp:
+        service = harness.L1DeletionService(
+            Path(tmp) / "root", clock=lambda: fixed_now
+        )
+        for manifest in inp.get("bundles", []):
+            service.put_bundle(manifest)
+        if inp.get("delete"):
+            deletion = inp["delete"]
+            try:
+                service.delete(
+                    deletion["bundle_id"],
+                    deletion["target_id"],
+                    deletion["reason"],
+                )
+            except Exception as err:  # noqa: BLE001
+                if expect.get("error") != type(err).__name__:
+                    return [f"unexpected {type(err).__name__}: {err}"]
+            else:
+                if expect.get("error"):
+                    return [f"expected error {expect['error']}, none raised"]
+        elif expect.get("error"):
+            return ["expected an error but the scenario has no delete step"]
+        if inp.get("checkpoint") or "overdue" in expect:
+            service.retention_checkpoint(now=fixed_now)
+        for bundle_id, want in expect.get("retention", {}).items():
+            result = service.verify_retention(
+                bundle_id, base_time=inp.get("base_time"), now=fixed_now
+            )
+            if result is None:
+                failures.append(f"retention[{bundle_id}]: no window on bundle")
+                continue
+            for key, want_value in want.items():
+                if result.get(key) != want_value:
+                    failures.append(
+                        f"retention[{bundle_id}].{key}: want {want_value!r}, "
+                        f"got {result.get(key)!r} (problems={result['problems']})"
+                    )
+        for bundle_id, want in expect.get("overdue", {}).items():
+            window = service.get_bundle(bundle_id).get("retention_window") or {}
+            for key, want_value in want.items():
+                if window.get(key) != want_value:
+                    failures.append(
+                        f"overdue[{bundle_id}].{key}: want {want_value!r}, "
+                        f"got {window.get(key)!r}"
+                    )
+        if "load_warnings" in expect:
+            manifests = [
+                service.get_bundle(bid) for bid in service.bundle_inventory()
+            ]
+            try:
+                warnings = core.load(manifests, now=fixed_now).warnings
+            except Exception as err:  # noqa: BLE001
+                return [f"load with now failed: {type(err).__name__}: {err}"]
+            if len(warnings) != expect["load_warnings"]:
+                failures.append(
+                    f"load_warnings: want {expect['load_warnings']}, got "
+                    f"{len(warnings)}: {warnings}"
+                )
+    return failures
+
+
+def _check_ereport(core, harness, scenario, expect):
+    """Erasure-property report story (SPEC 1.2.10 / 1.2.11, R3-b3): run
+    the delete through the public service API (declaration blocks may be
+    passed through ``input.delete``), optionally rewrite the journal
+    out-of-band (the documented legacy/attack channel — same precedent as
+    ``_put_resurrect_bundle``; ``"journal_rewrite": "drop_middle"`` drops
+    the middle line of a 3-line journal to model a rollback), then compare
+    the P1–P7 verdicts/causes and the erasure_class section declared in
+    the expect block (declared keys only, exact compare).
+    """
+    failures = []
+    inp = scenario["input"]
+    fixed_now = inp.get("now", "2026-11-06T00:00:00Z")
+    deletion = inp["delete"]
+    delete_kwargs = {
+        key: value
+        for key, value in deletion.items()
+        if key not in ("bundle_id", "target_id", "reason")
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        service = harness.L1DeletionService(
+            Path(tmp) / "root", clock=lambda: fixed_now
+        )
+        for manifest in inp.get("bundles", []):
+            service.put_bundle(manifest)
+        receipt = service.delete(
+            deletion["bundle_id"],
+            deletion["target_id"],
+            deletion["reason"],
+            **delete_kwargs,
+        )
+        for extra in inp.get("extra_deletes", []):
+            extra_kwargs = {
+                key: value
+                for key, value in extra.items()
+                if key not in ("bundle_id", "target_id", "reason")
+            }
+            service.delete(
+                extra["bundle_id"],
+                extra["target_id"],
+                extra["reason"],
+                **extra_kwargs,
+            )
+        if inp.get("journal_rewrite") == "drop_middle":
+            lines = service.journal_path.read_bytes().splitlines()
+            if len(lines) != 3:
+                return [f"journal_rewrite drop_middle needs 3 lines, got {len(lines)}"]
+            service.journal_path.write_bytes(
+                b"\n".join([lines[0], lines[2]]) + b"\n"
+            )
+        report = service.erasure_property_report(receipt)
+        by_id = {p["property"]: p for p in report["properties"]}
+        for pid, want_verdict in expect.get("properties", {}).items():
+            got = by_id.get(pid)
+            if got is None or got.get("verdict") != want_verdict:
+                failures.append(
+                    f"{pid}: want verdict {want_verdict!r}, got {got!r}"
+                )
+        for pid, needle in expect.get("causes", {}).items():
+            got = by_id.get(pid) or {}
+            cause = got.get("cause") or ""
+            if needle not in cause:
+                failures.append(
+                    f"{pid}.cause: want substring {needle!r}, got {cause!r}"
+                )
+        if "erasure_class" in expect:
+            section = report.get("erasure_class")
+            if section is None:
+                failures.append("erasure_class section is missing")
+            else:
+                for key, want_value in expect["erasure_class"].items():
+                    if section.get(key) != want_value:
+                        failures.append(
+                            f"erasure_class.{key}: want {want_value!r}, got "
+                            f"{section.get(key)!r}"
+                        )
+    return failures
+
+
 _CHECKERS = {
     "load": _check_load,
     "import": _check_import,
     "propagate": _check_propagate,
     "supersede": _check_supersede,
     "regen": _check_regen,
+    "retention": _check_retention,
+    "ereport": _check_ereport,
 }
 
 

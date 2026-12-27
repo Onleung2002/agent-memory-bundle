@@ -40,8 +40,12 @@ REPO_SCENARIO_DIR = REPO_ROOT / "tests" / "scenarios"
 # keep their own SNAPSHOT_COUNT and test_sc_kit_31 (repo-core vs snapshot
 # set equality) is EXPECTED RED until the snapshot regen — see the R3-b2
 # worker report.
+# R3-b3 re-pin (declared): the five R3-b3 harness scenarios
+# (RET-01/02/03, EPR-01/02) joined the harness tier, so the repo-side
+# harness count moves 7 -> 12. Core is untouched (27) and the kit
+# snapshot is untouched (R3-c scope) — sc_kit_31 stays green.
 CORE_COUNT = 27
-HARNESS_COUNT = 7
+HARNESS_COUNT = 12
 SNAPSHOT_COUNT = 27
 
 

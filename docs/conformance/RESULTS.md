@@ -6,12 +6,12 @@
 
 | 項目 | 值 |
 |---|---|
-| Suite run 日期 | 2026-12-19 |
-| Code under test | `3637a6bad2b9f032889282ec3f6a40d5194462db`（R3-b1 F-A11 ed25519 hardening round；之後 commit 全屬 docs/merge packaging，唔影響 suite） |
+| Suite run 日期 | 2026-12-26 |
+| Code under test | `5c80fca721d1cac1f580e41a505dc7df3633976b`（R3-b3 erasure_class/actors/retention_window + verifier findings 修復輪） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
-| Unit tests | **492 passed / 0 failed**（44 個 test 檔） |
-| Conformance scenarios | **34 passed / 0 failed**（34 個 YAML scenario 檔） |
-| 合計 | **526 deterministic cases，全部 passing** |
+| Unit tests | **542 passed / 0 failed**（49 個 test 檔） |
+| Conformance scenarios | **39 passed / 0 failed**（39 個 YAML scenario 檔） |
+| 合計 | **581 deterministic cases，全部 passing** |
 | Runner exit 語意 | 任何 non-pass（fail 或 import error）令 runner exit 1 |
 
 ## 重跑方法
@@ -19,9 +19,9 @@
 純 Python 3.11+ stdlib，零第三方依賴：
 
 ```bash
-python3 tools/run_tests.py         # 492 unit tests
-python3 tools/run_scenarios.py     # 34 conformance scenarios
-python3 tools/prove_red.py         # 38 mutation cases, each must turn red
+python3 tools/run_tests.py         # 542 unit tests
+python3 tools/run_scenarios.py     # 39 conformance scenarios
+python3 tools/prove_red.py         # 43 mutation cases, each must turn red
 ```
 
 任何一個 runner exit 唔係 0 即代表有 non-pass。呢個 suite 對任何聲稱 conforming 嘅 implementation 可重跑——suite 本身係產品，唔係主 codebase 嘅內部測試。
@@ -42,6 +42,7 @@ python3 tools/prove_red.py         # 38 mutation cases, each must turn red
 | 2026-12-19 | `15e2660`（R3-b1 儀器修復：prove_red bytecode isolation——stale pyc (mtime,size) 偽綠通道，CI run 50453736875 failure 係儀器缺陷唔係 suite/hardening 有問題；hardening 本身經本地驗證成立。PYTHONDONTWRITEBYTECODE 全 subprocess + pycache purge + sc_pr_05 pin + CI env belt） | 478 / 0 | 30 / 0 | 508 passing |
 | 2026-12-23 | `bd37dd4`（R3-b2：八條歧義行為對齊 A-33/34/35/38/40/43/44/46 + LOAD-13/14/15/16 core scenarios 30→34 + A-49 兩腿（receipt 頂層 exact mirror + pack pre-sorted gate，BLOCKER (a) reshape 裁決）+ M-1 object-level canonical KAT + prove_red 38 cases） | 492 / 0 | 34 / 0 | 526 passing |
 | 2026-12-23 | `307e14e`（R3-b2 收口補錄：CI run 51349155195 failure 誠實記錄——① guard 數字錯：首輪 sweep 喺全套未真綠前用推算數字（491 推算 vs 492 實數、scenario 30 未更新），maintainer 程序改死「全套真綠→inventory 生成數→寫 docs→guard 驗→先 push」；② kit_31 程序矛盾：snapshot regen 推遲 R3-c 但 CI gate 要全套綠——maintainer 批 snapshot sync 提前（四檔純複製 + KIT_MANIFEST 機器重算 + sc_kit_21 pin 改衍生數），R3-c 其餘照做） | 492 / 0 | 34 / 0 | 526 passing |
+| 2026-12-26 | `5c80fca`（R3-b3：erasure_class D0–D4 對應 + per-class preconditions（§1.2.9）、actors block 四 role + on_behalf_of/basis + journal_pos replay property 級 void + rollback 缺號（§1.2.11）、retention_window 結構/單一排程/hold 拒刪/load 警告/overdue 標記（§1.3.1+§3.1）、A-45 五態 L1 誠實預設、journal 鏈 convention KAT（genesis SHA-256("") + preimage 常數 pin，M-1 款）、RET-01/02/03 + EPR-01/02 harness scenarios、prove_red 43 cases。verifier 輪裁決落地：A-F1 單一排程兩步繞過封死（put(A)→put(None)→put(B) 拒）+ A-F4 hostile input typed 化兩處 + A-F5 docstring 修正 + B-F1/F-B2/F-B3 三條 honest-forgery pin（verify-path L2+ 綁定/pack-intake L2+ 綁定/erasure_class mirror）。誠實位：§3.1 point 2 fixed-on-apply 呢輪只落地 verify 腿，apply 腿（重算並套用 due_date）pending R3-c/部署層——BACKLOG 記錄） | 542 / 0 | 39 / 0 | 581 passing |
 
 Mutation-red 證明（同日，self-reported at stated commit）：
 

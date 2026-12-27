@@ -1,12 +1,13 @@
 """Bundle build/validate + deterministic cross-bundle load_policy adjudication."""
 
+import calendar
 import copy
 import hashlib
 import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from . import _schema
 from .canonical import canonical_bytes, canonical_sha256, normalize_id, utc_now
@@ -18,6 +19,102 @@ _MERGE_MODES = {"append_first_wins", "append_last_wins", "error_on_conflict"}
 _BUDGET_MODES = {"truncate_last", "skip", "error"}
 _LIFECYCLES = {"active", "archived", "deleted"}
 _DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
+
+# ---------------------------------------------------------------------------
+# SPEC 1.2.9 / 1.2.11 vocabularies (R3-b3 runtime enforcement). The schemas
+# carry the same enums; these sets drive the load-path (tolerant-reader)
+# checks and the cross-field rules the schemas explicitly delegate to
+# runtime ("Cross-field enforcement is runtime scope (R3-b3)").
+# ---------------------------------------------------------------------------
+ERASURE_CLASSES = {
+    "logical_tombstone",
+    "access_withdrawal",
+    "cryptographic_erasure",
+    "media_destruction",
+}
+# Per-class required erasure_preconditions fields (SPEC 1.2.9). A declared
+# class whose block is missing a required field is internally inconsistent
+# and is rejected typed — the §1.2.10 downgrade applies to UNVERIFIED
+# (but well-formed) preconditions, never to contradictory declarations.
+ERASURE_PRECONDITION_FIELDS = {
+    "logical_tombstone": (),
+    "access_withdrawal": ("key_material_retained",),
+    "cryptographic_erasure": (
+        "dek_destruction",
+        "dek_random_and_independent_of_root_key",
+        "surviving_plaintext_copies",
+    ),
+    "media_destruction": (
+        "method",
+        "technique",
+        "tool",
+        "verification_method",
+        "validated_by",
+        "sanitization_record_ref",
+    ),
+}
+_ERASURE_PRECONDITION_KNOWN = frozenset(
+    field
+    for fields in ERASURE_PRECONDITION_FIELDS.values()
+    for field in fields
+)
+_SURVIVING_PLAINTEXT_COPIES = {"none", "backups_only", "grantee_hands", "unknown"}
+_MEDIA_METHODS = {"clear", "purge", "destroy"}
+ACTOR_ROLES = {"requester", "authorizer", "executor", "witness"}
+ACTOR_BASES = {
+    "consent_withdrawal",
+    "legal_obligation",
+    "legal_claims",
+    "not_necessary",
+    "illegality",
+    "child_data",
+    "objection",
+    "retention_expiry",
+    "policy_evaluation",
+    "correction",
+}
+# SPEC 1.2.11: subject-initiated bases (GDPR Art. 17(1)(a)/(c)/(f) flavour)
+# require a requester or authorizer actor to be recorded.
+SUBJECT_INITIATED_BASES = {"consent_withdrawal", "objection", "not_necessary"}
+_REQUEST_REF_SOURCES = {
+    "dsar",
+    "controller_instruction",
+    "policy_engine",
+    "court_order",
+    "regulator",
+}
+_WITNESS_REF_TYPES = {"rfc3161_tsa", "registry_record", "public_erasure_list"}
+
+# SPEC 1.3.1 retention_window vocabularies.
+RETENTION_TRIGGER_TYPES = {
+    "record_created",
+    "last_review",
+    "last_modified",
+    "bundle_issued",
+    "external_date",
+    "metadata_ref",
+}
+RETENTION_DURATION_UNITS = {"days", "weeks", "months", "years"}
+RETENTION_DEADLINE_TYPES = {
+    "absolute_date",
+    "relative_offset",
+    "event_driven",
+    "statutory_external",
+}
+RETENTION_DISPOSITIONS = {
+    "erase",
+    "destroy",
+    "review",
+    "transfer",
+    "retain_permanently",
+    "retain_on_hold",
+}
+# Dispositions that expect a disposal action by the confirmation deadline;
+# the retain_* dispositions expect retention, so they can never be "overdue".
+_ACTION_DISPOSITIONS = {"erase", "destroy", "review", "transfer"}
+# Trigger types whose `ref` field is the load-bearing pointer (a date or a
+# metadata reference); the others derive the base time from the bundle.
+_REF_REQUIRED_TRIGGERS = {"external_date", "metadata_ref"}
 # Bundle-id grammar (adversarial audit §4, SPEC-level ruling): a bundle id
 # is a safe filename component — no characters that _safe_id() would have
 # to rewrite (which made distinct ids collide on one file), no "..".
@@ -59,17 +156,25 @@ class LoadResult:
     """Deterministic load() result (v0.2 API amendment 1, SPEC §3a).
 
     Two named fields, both part of the cross-implementation contract
-    (A-04): ``records`` — the loaded record dicts (verbatim, unknown
-    fields retained, truncation applied, deterministic order per
-    SPEC 1.1) — and ``dropped_ids`` — a sorted, deduplicated list of
-    NFC/ASCII-case-normalized record ids that were dropped for
-    integrity/validity failure (digest mismatch, or a non-string body
+    (A-04): ``records`` and ``dropped_ids`` are the cross-implementation
+    contract (verbatim records in deterministic order; sorted,
+    deduplicated, NFC/ASCII-case-normalized ids dropped for
+    integrity/validity failure — digest mismatch, or a non-string body
     on the load path). Policy filtering (tombstones, authentic
     lifecycle="deleted" signals, budget skip, truncate_last with nothing
     left) is NOT reported here; see load() for the exact semantics.
+
+    The third field, ``warnings`` (R3-b3, SPEC 3.1 enforcement point 3),
+    is ADDITIVE with a default: the binary ``records``/``dropped_ids``
+    contract is unchanged (§1.2.10). It carries human-readable,
+    deterministic load-time warnings — currently retention_window
+    overdue notices, populated only when the caller injects ``now``
+    (no wall-clock reads in load(); a warning never adds or removes a
+    record).
     """
     records: list = field(default_factory=list)
     dropped_ids: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
 
 
 def _record_schema():
@@ -213,6 +318,9 @@ def validate_tombstone(tombstone):
     _schema.validate(tombstone, _tombstone_schema())
     _reject_hostile_values(tombstone, "$", _schema.ValidationError)
     _check_deleted_at_rfc3339(tombstone["deleted_at"], "$.tombstones[].deleted_at")
+    # R3-b3 (SPEC 1.2.9/1.2.11): schema shapes + the runtime cross-field
+    # rules (per-class preconditions, executor uniqueness, ...).
+    _check_erasure_class_block(tombstone, "$.tombstones[]", _schema.ValidationError)
     return tombstone
 
 
@@ -224,7 +332,39 @@ def validate_bundle(manifest):
         _check_record_id_grammar(
             record["id"], f"$.records[{i}]", _schema.ValidationError
         )
+    _validate_manifest_retention(manifest, _schema.ValidationError)
     return manifest
+
+
+def _validate_manifest_retention(manifest, error_cls):
+    """Manifest-level retention_window + automated-policy enforcement
+    (SPEC 1.3.1 / 1.2.11), shared by the build path here and the load
+    path in check_manifest_on_load.
+
+    - the window's structural + internal-consistency checks;
+    - every tombstone's runtime block checks (actors, erasure class) —
+      the manifest schema validates their shapes via $ref, the cross-
+      field rules are runtime scope;
+    - automated policy execution (any tombstone actor with the
+      ``policy_evaluation`` basis) MUST cite the obligation:
+      ``retention_window.obligation_ref`` is required.
+    """
+    window = manifest.get("retention_window")
+    if window is not None:
+        _check_retention_window(window, "$.retention_window", error_cls)
+    for i, tombstone in enumerate(manifest.get("tombstones", [])):
+        _check_erasure_class_block(
+            tombstone, f"$.tombstones[{i}]", error_cls
+        )
+    if _has_policy_evaluation_actor(manifest.get("tombstones", [])):
+        obligation = (window or {}).get("obligation_ref")
+        if not _nonempty_str(obligation):
+            raise error_cls(
+                "$.retention_window: automated policy execution "
+                "(actor basis 'policy_evaluation') requires "
+                "retention_window.obligation_ref citing the schedule/"
+                "obligation basis (SPEC 1.2.11 / 1.3.1)"
+            )
 
 
 def make_record(
@@ -282,14 +422,44 @@ def make_record(
     return check_sensitivity_invariant(validate_record(record))
 
 
-def make_tombstone(target_id, reason, *, deleted_at=None, derived_artifacts=()):
-    """Build a conforming tombstone dict."""
+def make_tombstone(
+    target_id,
+    reason,
+    *,
+    deleted_at=None,
+    derived_artifacts=(),
+    erasure_class=None,
+    erasure_preconditions=None,
+    actors=None,
+    change_reason=None,
+    journal_pos=None,
+    witness_refs=None,
+):
+    """Build a conforming tombstone dict.
+
+    The optional SPEC 1.2.9 / 1.2.11 blocks are additive: absent stays
+    fully backward-compatible; present values are runtime-checked
+    (per-class preconditions, exactly-one executor, ...). ``erasure_class``
+    is the EXECUTING ROOT's declaration channel — clients must not assert
+    a class on the operator's behalf, and the verify path only adopts a
+    class bound inside a root-signed artifact.
+    """
     tombstone = {
         "target_id": target_id,
         "deleted_at": deleted_at or utc_now(),
         "reason": reason,
         "derived_artifacts": list(derived_artifacts),
     }
+    for key, value in (
+        ("erasure_class", erasure_class),
+        ("erasure_preconditions", erasure_preconditions),
+        ("actors", actors),
+        ("change_reason", change_reason),
+        ("journal_pos", journal_pos),
+        ("witness_refs", witness_refs),
+    ):
+        if value is not None:
+            tombstone[key] = value
     return validate_tombstone(tombstone)
 
 
@@ -373,6 +543,612 @@ def _check_deleted_at_rfc3339(value, path):
             "naive timestamps are rejected",
         )
     return value
+
+
+def _check_rfc3339_timestamp(value, path, error_cls=None):
+    """RFC3339-with-timezone check shared by the retention_window fields
+    (SPEC 1.3.1). Naive timestamps and unparseable strings are rejected
+    typed, same discipline as A-15 ``deleted_at``."""
+    if error_cls is None:
+        error_cls = LoadValidationError
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        raise error_cls(
+            f"{path}: must be a parseable RFC3339 timestamp "
+            "(e.g. '2026-06-01T00:00:00Z'), got {value!r}"
+        )
+    if parsed.tzinfo is None:
+        raise error_cls(
+            f"{path}: must carry timezone info ('Z' or a numeric offset); "
+            "naive timestamps are rejected"
+        )
+    return value
+
+
+def _check_erasure_class_block(obj, path, error_cls=None):
+    """Runtime checks for the SPEC 1.2.9 / 1.2.11 optional blocks on a
+    tombstone-shaped or receipt-body-shaped dict.
+
+    The schemas already pin shapes, enums, patterns and
+    ``additionalProperties: false`` on the build paths; this checker
+    adds what the schemas explicitly delegate to runtime ("Cross-field
+    enforcement is runtime scope (R3-b3)"):
+
+    - ``erasure_class``: an invalid value is rejected typed (the enum
+      check also runs on the load path, where the tolerant reader
+      validates every schema-known optional field it encounters —
+      absence stays fully backward-compatible).
+    - per-class ``erasure_preconditions`` (SPEC 1.2.9): a declared class
+      whose required precondition fields are missing from the block is
+      internally inconsistent and is rejected typed; a precondition
+      claim that contradicts the declared class (e.g.
+      ``dek_destruction: false`` under ``cryptographic_erasure``) is
+      likewise rejected. The §1.2.10 downgrade applies to WELL-FORMED
+      preconditions that were never independently verified — it never
+      launders a contradictory declaration. An orphan block (no
+      ``erasure_class``) is schema-valid and is left untouched: with no
+      declared class there is nothing to be inconsistent with.
+    - ``actors`` (SPEC 1.2.11): a present block MUST name exactly one
+      ``executor`` (zero or more than one is rejected typed); a
+      subject-initiated basis (consent_withdrawal / objection /
+      not_necessary) requires a ``requester`` or ``authorizer`` actor.
+      The L2+ executor↔signing-key binding is context-dependent and is
+      enforced where the signing key is known (receipt build/verify,
+      pack intake) — not here.
+    - ``journal_pos`` / ``witness_refs`` / ``change_reason``: shape and
+      enum typed checks (load path included), so carrying them is never
+      an error but malforming them is.
+    """
+    if error_cls is None:
+        error_cls = LoadValidationError
+
+    def bad(msg):
+        raise error_cls(f"{path}: {msg}")
+
+    cls = obj.get("erasure_class")
+    if cls is not None and cls not in ERASURE_CLASSES:
+        bad(f"erasure_class must be one of {sorted(ERASURE_CLASSES)}, got {cls!r}")
+    pre = obj.get("erasure_preconditions")
+    if pre is not None:
+        if not isinstance(pre, dict):
+            bad("erasure_preconditions must be an object")
+        unknown = set(pre) - _ERASURE_PRECONDITION_KNOWN
+        if unknown:
+            bad(f"erasure_preconditions has unknown fields {sorted(unknown)}")
+        if "key_material_retained" in pre and pre["key_material_retained"] is not True:
+            bad("erasure_preconditions.key_material_retained must be true")
+        for field_name in ("dek_destruction", "dek_random_and_independent_of_root_key"):
+            if field_name in pre and not isinstance(pre[field_name], bool):
+                bad(f"erasure_preconditions.{field_name} must be a boolean")
+        if (
+            "surviving_plaintext_copies" in pre
+            and pre["surviving_plaintext_copies"] not in _SURVIVING_PLAINTEXT_COPIES
+        ):
+            bad(
+                "erasure_preconditions.surviving_plaintext_copies must be one of "
+                f"{sorted(_SURVIVING_PLAINTEXT_COPIES)}"
+            )
+        if "method" in pre and pre["method"] not in _MEDIA_METHODS:
+            bad(f"erasure_preconditions.method must be one of {sorted(_MEDIA_METHODS)}")
+        for field_name in (
+            "technique",
+            "tool",
+            "verification_method",
+            "validated_by",
+            "sanitization_record_ref",
+        ):
+            if field_name in pre and not _nonempty_str(pre[field_name]):
+                bad(f"erasure_preconditions.{field_name} must be a non-empty string")
+    if cls is not None:
+        required = ERASURE_PRECONDITION_FIELDS[cls]
+        if required:
+            if pre is None:
+                bad(
+                    f"erasure_class {cls!r} requires an erasure_preconditions "
+                    f"block with {list(required)} (SPEC 1.2.9)"
+                )
+            missing = [field_name for field_name in required if field_name not in pre]
+            if missing:
+                bad(
+                    f"erasure_class {cls!r} requires erasure_preconditions "
+                    f"fields {missing} (SPEC 1.2.9)"
+                )
+            if cls == "cryptographic_erasure":
+                if pre["dek_destruction"] is not True:
+                    bad(
+                        "erasure_class 'cryptographic_erasure' with "
+                        "dek_destruction=false is internally inconsistent "
+                        "(SPEC 1.2.9: at most access_withdrawal)"
+                    )
+                if pre["dek_random_and_independent_of_root_key"] is not True:
+                    bad(
+                        "erasure_class 'cryptographic_erasure' with "
+                        "dek_random_and_independent_of_root_key=false is "
+                        "internally inconsistent (SPEC 1.2.9)"
+                    )
+    actors = obj.get("actors")
+    if actors is not None:
+        if not isinstance(actors, list):
+            bad("actors must be an array")
+        executors = 0
+        roles = set()
+        bases = set()
+        for index, actor in enumerate(actors):
+            actor_path = f"{path}.actors[{index}]"
+            _check_actor(actor, actor_path, error_cls)
+            if actor["role"] == "executor":
+                executors += 1
+            roles.add(actor["role"])
+            bases.add(actor["basis"])
+        if executors != 1:
+            bad(
+                f"actors must contain exactly one executor, got {executors} "
+                "(SPEC 1.2.11)"
+            )
+        change_reason = obj.get("change_reason")
+        if isinstance(change_reason, dict):
+            bases.add(change_reason.get("code"))
+        if bases & SUBJECT_INITIATED_BASES and not (
+            {"requester", "authorizer"} & roles
+        ):
+            bad(
+                "a subject-initiated basis (consent_withdrawal / objection / "
+                "not_necessary) requires a requester or authorizer actor "
+                "(SPEC 1.2.11)"
+            )
+    else:
+        change_reason = obj.get("change_reason")
+        if (
+            isinstance(change_reason, dict)
+            and change_reason.get("code") in SUBJECT_INITIATED_BASES
+        ):
+            bad(
+                f"change_reason.code {change_reason.get('code')!r} is "
+                "subject-initiated but no actors block names a requester or "
+                "authorizer (SPEC 1.2.11)"
+            )
+    change_reason = obj.get("change_reason")
+    if change_reason is not None:
+        if not isinstance(change_reason, dict):
+            bad("change_reason must be an object")
+        if change_reason.get("code") not in ACTOR_BASES:
+            bad(
+                f"change_reason.code must be one of {sorted(ACTOR_BASES)}, "
+                f"got {change_reason.get('code')!r}"
+            )
+        if not isinstance(change_reason.get("text"), str):
+            bad("change_reason.text must be a string")
+    journal_pos = obj.get("journal_pos")
+    if journal_pos is not None:
+        if not isinstance(journal_pos, dict):
+            bad("journal_pos must be an object")
+        line = journal_pos.get("line")
+        if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+            bad("journal_pos.line must be an integer >= 1")
+        for field_name in ("prev_digest", "chain_digest"):
+            value = journal_pos.get(field_name)
+            if not isinstance(value, str) or _DIGEST_RE.match(value) is None:
+                bad(f"journal_pos.{field_name} must be 64 lowercase hex chars")
+    witness_refs = obj.get("witness_refs")
+    if witness_refs is not None:
+        if not isinstance(witness_refs, list):
+            bad("witness_refs must be an array")
+        for index, ref in enumerate(witness_refs):
+            if not isinstance(ref, dict):
+                bad(f"witness_refs[{index}] must be an object")
+            if ref.get("type") not in _WITNESS_REF_TYPES:
+                bad(
+                    f"witness_refs[{index}].type must be one of "
+                    f"{sorted(_WITNESS_REF_TYPES)}"
+                )
+            if not _nonempty_str(ref.get("ref")):
+                bad(f"witness_refs[{index}].ref must be a non-empty string")
+    return obj
+
+
+def _nonempty_str(value):
+    return isinstance(value, str) and len(value) >= 1
+
+
+def _check_actor(actor, path, error_cls):
+    """One actor entry (SPEC 1.2.11 shape); see _check_erasure_class_block."""
+
+    def bad(msg):
+        raise error_cls(f"{path}: {msg}")
+
+    if not isinstance(actor, dict):
+        bad("expected object")
+    if actor.get("role") not in ACTOR_ROLES:
+        bad(f"role must be one of {sorted(ACTOR_ROLES)}, got {actor.get('role')!r}")
+    who = actor.get("who")
+    if not isinstance(who, dict):
+        bad("who must be an object")
+    if not _nonempty_str(who.get("key_id")):
+        bad("who.key_id must be a non-empty string")
+    for field_name in ("did", "name"):
+        if field_name in who and not _nonempty_str(who[field_name]):
+            bad(f"who.{field_name} must be a non-empty string")
+    on_behalf_of = actor.get("on_behalf_of")
+    if on_behalf_of is not None:
+        if not isinstance(on_behalf_of, dict):
+            bad("on_behalf_of must be an object")
+        if not _nonempty_str(on_behalf_of.get("key_id")):
+            bad("on_behalf_of.key_id must be a non-empty string")
+        if "did" in on_behalf_of and not _nonempty_str(on_behalf_of["did"]):
+            bad("on_behalf_of.did must be a non-empty string")
+    if actor.get("basis") not in ACTOR_BASES:
+        bad(
+            f"basis must be one of {sorted(ACTOR_BASES)}, "
+            f"got {actor.get('basis')!r}"
+        )
+    request_ref = actor.get("request_ref")
+    if request_ref is not None:
+        if not isinstance(request_ref, dict):
+            bad("request_ref must be an object")
+        digest = request_ref.get("digest")
+        if not isinstance(digest, str) or _DIGEST_RE.match(digest) is None:
+            bad("request_ref.digest must be 64 lowercase hex chars")
+        if not _nonempty_str(request_ref.get("artifact_ref")):
+            bad("request_ref.artifact_ref must be a non-empty string")
+        if request_ref.get("source") not in _REQUEST_REF_SOURCES:
+            bad(
+                f"request_ref.source must be one of "
+                f"{sorted(_REQUEST_REF_SOURCES)}"
+            )
+    act_chain = actor.get("act_chain")
+    if act_chain is not None:
+        if not isinstance(act_chain, list):
+            bad("act_chain must be an array")
+        for index, nested in enumerate(act_chain):
+            _check_actor(nested, f"{path}.act_chain[{index}]", error_cls)
+
+
+def _has_policy_evaluation_actor(tombstones):
+    """True when any tombstone in the list declares an actor with the
+    automated-execution basis (SPEC 1.2.11): such a deletion must cite
+    the §1.3.1 obligation via retention_window.obligation_ref."""
+    for tombstone in tombstones:
+        for actor in tombstone.get("actors") or []:
+            if actor.get("basis") == "policy_evaluation":
+                return True
+    return False
+
+
+def _check_retention_window(window, path="$.retention_window", error_cls=None):
+    """Structural + internal-consistency checks for a manifest-level
+    retention_window (SPEC 1.3.1), for the paths that do not run the
+    schema (load) and for the cross-field rules the schema cannot
+    express (both paths):
+
+    - enums and field types (mirrors the schema; the load path has no
+      schema to lean on);
+    - duration internal consistency: ``none: true`` means NO RETENTION
+      PERIOD and must not carry a number/unit; ``none: false`` requires
+      a positive integer number and a unit;
+    - trigger consistency: ``external_date`` / ``metadata_ref`` need a
+      non-empty ``ref`` (the load-bearing pointer);
+    - deadline_type consistency: ``absolute_date`` must carry the
+      absolute date as ``due_date``; ``statutory_external`` must cite
+      ``statutory_ref``. ``relative_offset`` computes its due_date from
+      trigger + duration (see retention_due_date) and may legitimately
+      be unfixed until first apply.
+    """
+    if error_cls is None:
+        error_cls = LoadValidationError
+
+    def bad(msg):
+        raise error_cls(f"{path}: {msg}")
+
+    if not isinstance(window, dict):
+        bad("retention_window must be an object")
+    for key in ("trigger", "duration", "deadline_type", "disposition"):
+        if key not in window:
+            bad(f"missing required property {key!r}")
+    trigger = window["trigger"]
+    if not isinstance(trigger, dict):
+        bad("trigger must be an object")
+    if trigger.get("type") not in RETENTION_TRIGGER_TYPES:
+        bad(
+            f"trigger.type must be one of {sorted(RETENTION_TRIGGER_TYPES)}, "
+            f"got {trigger.get('type')!r}"
+        )
+    ref = trigger.get("ref")
+    if "ref" in trigger and not _nonempty_str(ref):
+        bad("trigger.ref must be a non-empty string")
+    if trigger["type"] in _REF_REQUIRED_TRIGGERS and not _nonempty_str(ref):
+        bad(
+            f"trigger.type {trigger['type']!r} requires a non-empty "
+            "trigger.ref (SPEC 1.3.1)"
+        )
+    duration = window["duration"]
+    if not isinstance(duration, dict):
+        bad("duration must be an object")
+    for key in ("number", "unit", "none"):
+        if key not in duration:
+            bad(f"duration missing required property {key!r}")
+    none = duration["none"]
+    if not isinstance(none, bool):
+        bad("duration.none must be a boolean")
+    number = duration["number"]
+    unit = duration["unit"]
+    if none:
+        if number is not None or unit is not None:
+            bad(
+                "duration.none=true means NO RETENTION PERIOD and must "
+                "not carry a number/unit (SPEC 1.3.1 internal consistency)"
+            )
+    else:
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+            bad("duration.number must be an integer >= 1 when none=false")
+        if unit not in RETENTION_DURATION_UNITS:
+            bad(
+                f"duration.unit must be one of "
+                f"{sorted(RETENTION_DURATION_UNITS)} when none=false"
+            )
+    if window["deadline_type"] not in RETENTION_DEADLINE_TYPES:
+        bad(
+            f"deadline_type must be one of {sorted(RETENTION_DEADLINE_TYPES)}, "
+            f"got {window['deadline_type']!r}"
+        )
+    if window["deadline_type"] == "absolute_date" and not _nonempty_str(
+        window.get("due_date")
+    ):
+        bad(
+            "deadline_type 'absolute_date' requires the absolute date as "
+            "due_date (SPEC 1.3.1 internal consistency)"
+        )
+    statutory_ref = window.get("statutory_ref")
+    if "statutory_ref" in window and not _nonempty_str(statutory_ref):
+        bad("statutory_ref must be a non-empty string")
+    if window["deadline_type"] == "statutory_external" and not _nonempty_str(
+        statutory_ref
+    ):
+        bad(
+            "deadline_type 'statutory_external' requires statutory_ref "
+            "(SPEC 1.3.1 internal consistency)"
+        )
+    if window["disposition"] not in RETENTION_DISPOSITIONS:
+        bad(
+            f"disposition must be one of {sorted(RETENTION_DISPOSITIONS)}, "
+            f"got {window['disposition']!r}"
+        )
+    obligation_ref = window.get("obligation_ref")
+    if "obligation_ref" in window and not _nonempty_str(obligation_ref):
+        bad("obligation_ref must be a non-empty string")
+    hold = window.get("hold")
+    if hold is not None:
+        if not isinstance(hold, dict):
+            bad("hold must be an object")
+        if not isinstance(hold.get("active"), bool):
+            bad("hold.active must be a boolean")
+        if not _nonempty_str(hold.get("mandate")):
+            bad("hold.mandate must be a non-empty string")
+        lifted_by = hold.get("lifted_by")
+        if lifted_by is not None and (
+            not isinstance(lifted_by, str) or _DIGEST_RE.match(lifted_by) is None
+        ):
+            bad("hold.lifted_by must be 64 lowercase hex chars")
+    confirmation_period = window.get("confirmation_period")
+    if confirmation_period is not None:
+        if not isinstance(confirmation_period, dict):
+            bad("confirmation_period must be an object")
+        period_number = confirmation_period.get("number")
+        if (
+            not isinstance(period_number, int)
+            or isinstance(period_number, bool)
+            or period_number < 1
+        ):
+            bad("confirmation_period.number must be an integer >= 1")
+        if confirmation_period.get("unit") not in RETENTION_DURATION_UNITS:
+            bad(
+                f"confirmation_period.unit must be one of "
+                f"{sorted(RETENTION_DURATION_UNITS)}"
+            )
+    for key in ("due_date", "confirmation_due_date", "overdue_since"):
+        if window.get(key) is not None:
+            _check_rfc3339_timestamp(window[key], f"{path}.{key}", error_cls)
+    overdue_alerts = window.get("overdue_alerts")
+    if overdue_alerts is not None:
+        if not isinstance(overdue_alerts, list):
+            bad("overdue_alerts must be an array")
+        for index, alert in enumerate(overdue_alerts):
+            _check_rfc3339_timestamp(alert, f"{path}.overdue_alerts[{index}]", error_cls)
+    return window
+
+
+def _parse_rfc3339(value):
+    """Parse an RFC3339 timestamp to an aware datetime; ValueError typed."""
+    if not isinstance(value, str):
+        raise ValueError(f"expected an RFC3339 string, got {type(value).__name__}")
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError("naive timestamp without timezone info")
+    return dt
+
+
+def _shift_months(dt, months):
+    """Calendar month arithmetic with day clamping (deterministic):
+    2026-01-31 + 1 month -> 2026-02-28; leap years clamp Feb 29 -> Feb 28."""
+    total = dt.year * 12 + (dt.month - 1) + months
+    year, month_index = divmod(total, 12)
+    month = month_index + 1
+    day = min(dt.day, calendar.monthrange(year, month)[1])
+    return dt.replace(year=year, month=month, day=day)
+
+
+def _retention_offset(dt, number, unit):
+    if unit == "days":
+        return dt + timedelta(days=number)
+    if unit == "weeks":
+        return dt + timedelta(weeks=number)
+    if unit == "months":
+        return _shift_months(dt, number)
+    # years
+    return _shift_months(dt, 12 * number)
+
+
+def retention_due_date(window, *, base_time):
+    """SPEC 1.3.1: compute ``due_date`` from ``trigger + duration``
+    relative to ``base_time`` (an injected RFC3339 instant — no
+    wall-clock reads anywhere in this module).
+
+    Returns None when no relative due date is derivable: ``none: true``
+    (NO RETENTION PERIOD) or a deadline_type other than
+    ``relative_offset`` (absolute_date carries its due_date directly;
+    event_driven / statutory_external resolve through external
+    references). Computed values are emitted as whole-second UTC 'Z',
+    the same convention as ``utc_now()``. Raises ValueError when
+    ``base_time`` is unparseable — callers surface that typed.
+    """
+    duration = window["duration"]
+    if duration.get("none") is True:
+        return None
+    number = duration.get("number")
+    unit = duration.get("unit")
+    if (
+        not isinstance(number, int)
+        or isinstance(number, bool)
+        or number < 1
+        or unit not in RETENTION_DURATION_UNITS
+    ):
+        return None
+    base = _parse_rfc3339(base_time)
+    result = _retention_offset(base, number, unit)
+    return result.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def retention_overdue(window, now):
+    """SPEC 3.1 enforcement points 3/4: is this schedule overdue?
+
+    Overdue means: ``now`` is strictly past ``confirmation_due_date``,
+    the disposition expects a disposal action (erase/destroy/review/
+    transfer — the retain_* dispositions expect retention), and no hold
+    is active (a held record is retained under obligation, not overdue).
+    Returns ``(overdue, confirmation_due_date)``; a malformed/missing
+    due date yields (False, None) — the validation gates reject
+    malformed schedules typed long before this comparison matters.
+    """
+    if window.get("disposition") not in _ACTION_DISPOSITIONS:
+        return False, None
+    hold = window.get("hold")
+    if isinstance(hold, dict) and hold.get("active") is True:
+        return False, None
+    due = window.get("confirmation_due_date")
+    if not due:
+        return False, None
+    try:
+        due_dt = _parse_rfc3339(due)
+        now_dt = _parse_rfc3339(now)
+    except ValueError:
+        return False, None
+    return now_dt > due_dt, due
+
+
+def verify_retention_window(window, *, base_time=None, now=None):
+    """SPEC 3.1 verification face for one retention_window schedule.
+
+    - structural + internal-consistency problems (typed, as strings);
+    - due_date recomputed from ``trigger + duration`` when the caller
+      injects ``base_time`` for a ``relative_offset`` schedule: match ->
+      ``evidence_grade = "recomputed"``; declared-only or mismatched ->
+      ``"declared"`` (a mismatch is also a problem — verification is
+      fail-closed, but the producer's declared value is never rewritten);
+    - ``confirmation_due_date`` recomputed as due_date +
+      confirmation_period and compared the same way;
+    - overdue evaluation when ``now`` is injected (pure comparison;
+      never mutates the schedule — mutation is the checkpoint's job).
+
+    ``ok`` covers structural validity AND recomputation matches; the
+    schedule itself is never modified here.
+    """
+    problems = []
+    empty = {
+        "ok": False,
+        "problems": problems,
+        "due_date": None,
+        "recomputed_due_date": None,
+        "due_date_match": None,
+        "confirmation_due_date": None,
+        "evidence_grade": None,
+        "overdue": False,
+        "overdue_since": None,
+        "overdue_alerts": [],
+    }
+    try:
+        _check_retention_window(window)
+    except LoadValidationError as err:
+        problems.append(str(err))
+        return empty
+    due = window.get("due_date")
+    recomputed = None
+    match = None
+    grade = "declared"
+    if window.get("deadline_type") == "relative_offset" and base_time is not None:
+        try:
+            recomputed = retention_due_date(window, base_time=base_time)
+        except ValueError as err:
+            problems.append(
+                f"$.retention_window: cannot recompute due_date from "
+                f"base_time: {err}"
+            )
+        if recomputed is not None:
+            if due is None:
+                grade = "recomputed"
+                due = recomputed
+                match = True
+            elif due == recomputed:
+                grade = "recomputed"
+                match = True
+            else:
+                match = False
+                problems.append(
+                    f"$.retention_window.due_date: declared {due!r} does not "
+                    f"match the value recomputed from trigger + duration "
+                    f"({recomputed!r}) — evidence_grade stays 'declared' "
+                    "(SPEC 3.1)"
+                )
+    confirmation_due = window.get("confirmation_due_date")
+    if due is not None and window.get("confirmation_period") is not None:
+        period = window["confirmation_period"]
+        try:
+            recomputed_conf = _retention_offset(
+                _parse_rfc3339(due), period["number"], period["unit"]
+            ).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except (ValueError, KeyError, TypeError) as err:
+            recomputed_conf = None
+            problems.append(
+                f"$.retention_window.confirmation_due_date: cannot "
+                f"recompute from due_date + confirmation_period: {err}"
+            )
+        if recomputed_conf is not None:
+            if confirmation_due is None:
+                confirmation_due = recomputed_conf
+            elif confirmation_due != recomputed_conf:
+                problems.append(
+                    f"$.retention_window.confirmation_due_date: declared "
+                    f"{confirmation_due!r} does not match the recomputed "
+                    f"value ({recomputed_conf!r}) (SPEC 3.1)"
+                )
+    overdue = False
+    if now is not None and confirmation_due is not None:
+        probe = dict(window)
+        probe["confirmation_due_date"] = confirmation_due
+        overdue, _ = retention_overdue(probe, now)
+    return {
+        "ok": not problems,
+        "problems": problems,
+        "due_date": due,
+        "recomputed_due_date": recomputed,
+        "due_date_match": match,
+        "confirmation_due_date": confirmation_due,
+        "evidence_grade": grade,
+        "overdue": overdue,
+        "overdue_since": window.get("overdue_since") or (
+            confirmation_due if overdue else None
+        ),
+        "overdue_alerts": list(window.get("overdue_alerts") or []),
+    }
 
 
 def check_record_on_load(record, path="$.records[]"):
@@ -467,6 +1243,12 @@ def check_tombstone_on_load(tombstone, path="$.tombstones[]"):
         f"{path}.derived_artifacts",
         "expected array of strings",
     )
+    # R3-b3 (SPEC 1.2.9/1.2.11): the optional blocks are schema-known, so
+    # the tolerant reader validates any value they carry (bad enums /
+    # shapes / cross-field inconsistencies are typed rejects) while their
+    # ABSENCE stays fully backward-compatible — and VALID data (e.g. a
+    # well-formed journal_pos) must never be refused at this layer.
+    _check_erasure_class_block(tombstone, path)
     return tombstone
 
 
@@ -489,6 +1271,7 @@ def check_manifest_on_load(manifest):
         check_record_on_load(record, f"$.records[{i}]")
     for i, tombstone in enumerate(tombstones):
         check_tombstone_on_load(tombstone, f"$.tombstones[{i}]")
+    _validate_manifest_retention(manifest, LoadValidationError)
     return manifest
 
 
@@ -555,11 +1338,12 @@ def _resolve_duplicates(entries):
     return winners
 
 
-def load(bundles):
+def load(bundles, *, now=None):
     """Deterministic cross-bundle load.
 
     Same set of bundles + same consumer version -> byte-identical result
-    (both ``LoadResult.records`` and ``LoadResult.dropped_ids``):
+    (``LoadResult.records`` and ``LoadResult.dropped_ids``; ``warnings``
+    likewise deterministic given the same injected ``now``):
 
     0. every manifest/record/tombstone is structurally validated
        (LoadValidationError on malformed input; unknown extra fields pass
@@ -606,7 +1390,16 @@ def load(bundles):
        load_policy.on_budget_exceed. truncate_last re-digests the
        truncated body and marks integrity.truncated = true (SPEC 1.6).
 
-    Returns a LoadResult(records, dropped_ids); raises
+    ``now`` (R3-b3, SPEC 3.1 enforcement point 3): optional injected RFC3339
+    instant enabling the load-time retention warning channel. When given,
+    every manifest carrying an overdue retention_window (now past
+    confirmation_due_date with a disposal-expected disposition and no
+    active hold) contributes one deterministic warning string to
+    ``LoadResult.warnings``. Warnings NEVER change record inclusion —
+    the binary contract is untouched. When None, no time-based checks run
+    (no wall-clock reads in load()).
+
+    Returns a LoadResult(records, dropped_ids, warnings); raises
     LoadValidationError / MergeConflict / BudgetExceeded as before.
     """
     manifests = [check_manifest_on_load(m) for m in bundles]
@@ -702,7 +1495,28 @@ def load(bundles):
         truncated["integrity"]["truncated"] = True
         loaded.append(truncated)
         budget_used[priority] += remaining
-    return LoadResult(records=loaded, dropped_ids=sorted(dropped))
+
+    # SPEC 3.1 enforcement point 3: load-time retention warnings. The
+    # manifests list is already in deterministic sorted order, so the
+    # warning order is deterministic. A warning never adds or removes a
+    # record — the binary records/dropped_ids contract is unchanged.
+    warnings = []
+    if now is not None:
+        for manifest in manifests:
+            window = manifest.get("retention_window")
+            if not isinstance(window, dict):
+                continue
+            overdue, due = retention_overdue(window, now)
+            if overdue:
+                warnings.append(
+                    f"bundle {manifest['bundle']['id']!r}: retention_window "
+                    f"overdue (confirmation_due_date {due} is before now "
+                    f"{now}; disposition "
+                    f"{window.get('disposition')!r} expects action); "
+                    "records are loaded unchanged (SPEC 3.1 load-time "
+                    "warning)"
+                )
+    return LoadResult(records=loaded, dropped_ids=sorted(dropped), warnings=warnings)
 
 
 def load_bytes(bundles):

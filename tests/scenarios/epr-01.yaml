@@ -1,0 +1,72 @@
+{
+  "id": "EPR-01",
+  "spec_version": "0.1",
+  "level": "harness",
+  "title": "erasure property report: plain L1 receipt passes P1-P4, P5/P6/P7 not-exercised with cause (never pass)",
+  "op": "ereport",
+  "input": {
+    "now": "2026-12-25T00:00:00Z",
+    "bundles": [
+      {
+        "bundle": {
+          "id": "epr-01-b1"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-epr01",
+            "kind": "fact",
+            "body": "plain record body",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-12-25T00:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "332891ded73e7a57fe85d05a9fac4e04107bcde76ace8b3617593340c4589f97"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      }
+    ],
+    "delete": {
+      "bundle_id": "epr-01-b1",
+      "target_id": "rec-epr01",
+      "reason": "user request"
+    }
+  },
+  "expect": {
+    "properties": {
+      "P1": "pass",
+      "P2": "pass",
+      "P3": "pass",
+      "P4": "pass",
+      "P5": "not-exercised",
+      "P6": "not-exercised",
+      "P7": "not-exercised"
+    },
+    "causes": {
+      "P5": "l3-not-implemented",
+      "P6": "no-anchor-attached",
+      "P7": "restore-replay-not-performed"
+    }
+  }
+}
