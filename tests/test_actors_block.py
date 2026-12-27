@@ -94,6 +94,11 @@ def test_actor_enum_and_shape_rejected_build_and_load():
 
 
 def test_subject_initiated_basis_requires_requester_or_authorizer():
+    # NOTE (R3-b3 verifier A F-6, maintainer ruling 2026-12-23): the
+    # change_reason.code legs are STRICTER THAN THE SPEC LITERAL (SPEC
+    # 1.2.11 conditions the rule on actor ``basis`` only). Pending
+    # maintainer decision in R3-c: either fold change_reason.code into
+    # the SPEC text or relax the code. See docs/BACKLOG.md.
     # executor-only block with a subject-initiated basis -> reject
     try:
         make_tombstone(

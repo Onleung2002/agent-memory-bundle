@@ -323,6 +323,19 @@ def verify_journal_replay(tombstones):
     previous_chain = _JOURNAL_GENESIS_PREV_DIGEST
     for index, tombstone in enumerate(tombstones, 1):
         position = tombstone["journal_pos"]
+        if not isinstance(position, dict) or not all(
+            isinstance(position.get(key), (int, str))
+            for key in ("line", "prev_digest", "chain_digest")
+        ):
+            # R3-b3 verifier A F-4 fix (maintainer ruling 2026-12-23):
+            # a journal line with a malformed journal_pos (raw journal
+            # files are out-of-band writable) must not crash untyped
+            # (KeyError / TypeError); it is a typed replay problem.
+            problems.append(
+                f"journal line {index}: malformed journal_pos "
+                "(missing or non-scalar line/prev_digest/chain_digest)"
+            )
+            return {"ok": False, "problems": problems}
         if position["line"] != index:
             problems.append(
                 f"journal replay gap at line {index}: journal_pos.line is "
@@ -823,6 +836,24 @@ class L1DeletionService:
             # definitional core re-put is idempotent.
             incoming_window = manifest.get("retention_window")
             existing_window = existing.get("retention_window")
+            if isinstance(existing_window, dict) and not isinstance(
+                incoming_window, dict
+            ):
+                # R3-b3 verifier A F-1 fix (maintainer ruling
+                # 2026-12-23): dropping the incoming retention_window
+                # must not silently remove the only live schedule and
+                # open the door to a two-step definitional-core swap
+                # (put(A) -> put(None) -> put(B)). Schedule removal is
+                # a deliberate operation, never a side effect of a
+                # re-put without a window.
+                raise RetentionRejectedError(
+                    f"bundle {bundle_id!r} already carries a live "
+                    "retention_window; a re-put without a "
+                    "retention_window would silently remove the only "
+                    "live schedule (removal is a deliberate operation, "
+                    "not a re-put side effect - SPEC 1.3.1 "
+                    "single-schedule discipline)"
+                )
             if isinstance(incoming_window, dict) and isinstance(existing_window, dict):
                 definitional = (
                     "trigger",
@@ -2421,7 +2452,22 @@ class L1DeletionService:
         # P6 anchor-current: only witness-bound anchors are visible here,
         # and an RFC 3161 token / registry record is not independently
         # verified by this layer.
-        witness_refs = body.get("witness_refs") or body["tombstone"].get("witness_refs") or []
+        tombstone = body.get("tombstone")
+        if not isinstance(tombstone, dict):
+            # R3-b3 verifier A F-4 fix (maintainer ruling 2026-12-23):
+            # hostile input (receipt body without a tombstone) must not
+            # crash untyped (KeyError); the tombstone-dependent
+            # properties degrade to typed not-exercised verdicts with a
+            # cause, never to a pass.
+            record("P5", "derived-cleared", "not-exercised",
+                   "no-tombstone-in-receipt-body", None)
+            record("P6", "anchor-current", "not-exercised",
+                   "no-tombstone-in-receipt-body", None)
+            record("P7", "no-resurrection-under-restore", "not-exercised",
+                   "no-tombstone-in-receipt-body", None)
+            report["erasure_class"] = None
+            return report
+        witness_refs = body.get("witness_refs") or tombstone.get("witness_refs") or []
         if witness_refs:
             record(
                 "P6",

@@ -827,8 +827,7 @@ def _check_retention_window(window, path="$.retention_window", error_cls=None):
       PERIOD and must not carry a number/unit; ``none: false`` requires
       a positive integer number and a unit;
     - trigger consistency: ``external_date`` / ``metadata_ref`` need a
-      non-empty ``ref`` (the load-bearing pointer), as does
-      ``event_driven`` (the event reference);
+      non-empty ``ref`` (the load-bearing pointer);
     - deadline_type consistency: ``absolute_date`` must carry the
       absolute date as ``due_date``; ``statutory_external`` must cite
       ``statutory_ref``. ``relative_offset`` computes its due_date from
