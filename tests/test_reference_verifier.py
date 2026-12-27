@@ -525,12 +525,15 @@ def test_rv_09_receipt_tombstone_and_inventory_digest_gates():
         assert _check(r1k, "L-03")["status"] == "fail"
         assert "A-47" in _check(r1k, "L-03")["reason"]
 
-        # Schema-pinned hex64 pattern on tombstone_digest is still DERIVED.
+        # Schema-pinned hex64 pattern on tombstone_digest is still DERIVED
+        # and fires NAMED (prove_red 'verifier-receipt-tombstone-digest-
+        # pattern-unchecked' pins this check independently of the A-49
+        # preimage leg, which would otherwise subsume the fixture).
         bad_fmt = copy.deepcopy(sample)
         bad_fmt["receipt"]["receipt"]["tombstone_digest"] = "not-hex64"
         _, r1b = _verify_obj(bad_fmt, tmp_path, "bad_ts_fmt.json")
         assert _check(r1b, "R-02")["status"] == "fail"
-        assert "tombstone_digest" in _check(r1b, "R-02")["reason"]
+        assert "64 lowercase hex chars" in _check(r1b, "R-02")["reason"]
 
         # Without co-supplied manifests, R-05 skips rather than passing.
         _, r1c = _verify_obj({"receipt": sample["receipt"]}, tmp_path, "receipt_only.json")
