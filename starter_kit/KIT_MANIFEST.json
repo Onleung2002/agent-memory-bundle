@@ -1,21 +1,21 @@
 {
   "kit": "mbcp-starter-kit",
-  "kit_version": "0.2.0",
+  "kit_version": "0.3.0",
   "spec_version": "0.1",
-  "spec_commit": "e38a186368a6faac62b830912eb5fb86f074992c",
+  "spec_commit": "c0cda79349b2f8f42b4cf3aecf7d383f2999be4b",
   "tier": "core",
   "protocol": {
     "name": "mbcp-starter-kit-subprocess-json",
     "version": "0.1",
     "defined_in": "starter_kit/PROTOCOL.md",
-    "protocol_md_sha256": "ea0ccd927150b4f59fd23eb087eea04716949e0cbe71755470b6cac48e59e3ab"
+    "protocol_md_sha256": "1a7554bb121feb467718b435a45e67e85e483638bc44e865466ddecc5d8468ad"
   },
   "artifacts": {
     "algorithm": "sha256",
     "files": {
-      "README.md": "d8aa03d74606f52fa60aefab354c19b9bb05903b311228dfb9409967c0a1a428",
-      "reference_verifier.py": "e58169fe65b210e2bec3432bcf5a7f99a35bbfd6fd83b6db8dd737230ad96f01",
-      "verifier_checks_catalog.md": "a411ef766b50b6a2c6f24fb50985b8bf1fada75088479394ab8d91f443c93fbb"
+      "README.md": "c215fa69af0bf22f50d89a0855b1481654683bfdad52c91e84ea6dd034bfd088",
+      "reference_verifier.py": "0bfa824427f1815de2c5969a02df80e18095022e58b5ccb3a1704082e249ca2c",
+      "verifier_checks_catalog.md": "c020e3e7965c1c85653579676853ba5eb0aaf22214a11ce07ac428f7fa775740"
     }
   },
   "scenario_snapshot": {

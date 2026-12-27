@@ -241,6 +241,42 @@ The ack schema exists alongside the pack schema. Envelope required =
 unsigned digest-chain-only artifact, not independent third-party
 signed evidence (SPEC §1.2.7).
 
+### 4.5 Tombstone journal hash chain（normative；Isaac 裁決 2026-12-23, R3-b3 Q1）
+
+The tombstone journal (`tombstones.jsonl`, §4.2) carries a per-line
+hash chain so third parties can replay the journal, detect rollback,
+and anchor line order without trusting wall-clock timestamps alone
+(SPEC §1.2.11 `journal_pos` / witness_refs). The convention is
+normative — the genesis constant and the preimage formula are pinned
+as literal values in `tests/test_journal_replay.py::
+test_chain_convention_kat_constants_pinned` (M-1 style) and MUST NOT
+change silently:
+
+- **Genesis**：the first journal line's `journal_pos.prev_digest` is
+  the SHA-256 of the empty byte string:
+  `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+- **Chain formula**：for journal line *i* (1-based),
+  `chain_digest_i = canonical_sha256({"prev_digest": prev,
+  "tombstone": <the tombstone dict with journal_pos REMOVED>})`,
+  where `prev` is line *i−1*'s `chain_digest` (or the genesis constant
+  for line 1). The preimage tombstone MUST be stripped of any
+  `journal_pos` block before hashing — chaining over a dict that
+  contains its own chain field would be circular.
+- **`journal_pos` shape**：`{"line": <int 1-based>, "prev_digest":
+  <hex64>, "chain_digest": <hex64>}`; a line whose `prev_digest` does
+  not equal the previous line's `chain_digest`, or whose
+  `chain_digest` does not recompute, is a rollback/tamper signal: the
+  affected tombstone set fails monotonic replay and the corresponding
+  erasure property verdicts MUST be recorded `void` (SPEC §1.2.10),
+  never `pass`.
+- **Fail-closed instrumentation**：a tombstone whose `journal_pos` is
+  present but incomplete (missing `prev_digest`/`chain_digest`, wrong
+  `line`, unparseable hex) MUST NOT be silently treated as
+  uninstrumented — partial instrumentation is rejected the same way as
+  a broken chain. Absolute time remains anchored externally (RFC 3161
+  TSA token via `witness_refs`); the chain proves order and integrity,
+  not time.
+
 ## 5. Pinned ambiguity readings (K1)
 
 Each entry is the ADOPTED READING of a SPEC ambiguity
@@ -308,7 +344,7 @@ fields.
 - **Kit semver**: major = contract callable signatures or scenario
   compare-semantics change (follows a SPEC revision); minor = additive
   (new fixtures, scenarios, protocol fields); patch = text/tooling
-  fixes. Current: **0.2.0**.
+  fixes. Current: **0.3.0**.
 - **SPEC anchor**: `spec_commit` is the last commit touching SPEC.md
   (`git log -1 --format=%H -- SPEC.md`), computed by
   `build_manifest.py` — never hand-filled, and deliberately NOT HEAD:

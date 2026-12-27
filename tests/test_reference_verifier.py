@@ -655,7 +655,7 @@ def test_rv_13_bundle_directory_input():
 
 def test_rv_14_manifest_artifact_pins_recomputed():
     manifest = json.loads((REPO_ROOT / "starter_kit" / "KIT_MANIFEST.json").read_text(encoding="utf-8"))
-    assert manifest["kit_version"] == "0.2.0"
+    assert manifest["kit_version"] == "0.3.0"
     out = subprocess.run(
         ["git", "log", "-1", "--format=%H", "--", "SPEC.md"],
         cwd=REPO_ROOT, capture_output=True, text=True, check=True,

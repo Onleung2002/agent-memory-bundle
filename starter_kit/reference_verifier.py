@@ -1433,7 +1433,7 @@ def build_report(arts: ArtifactSet, results: list[CheckResult]) -> dict[str, Any
     return {
         "tool": "mbcp-starter-kit-reference-verifier",
         "role": "artifact inspection mirror (not a second implementation)",
-        "kit_version": "0.2.0",
+        "kit_version": "0.3.0",
         "sources": arts.sources,
         "summary": {
             "total": len(results),
