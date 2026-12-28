@@ -280,3 +280,10 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **Q2 orphan erasure_preconditions block 容忍（照收）**＋ fail-closed 收緊候選一條：日後 maintainer 可裁收緊（有 block 冇 class → 拒），而家唔准靜默改方向。
 - Q3 logical_tombstone 帶 block 照收（批）。Q4 P6 witness-declared → inconclusive（批，唔係新 vocabulary）。Q5 load(now=None)+warnings additive（批，A-04 兩 named fields 原封）。Q6 新 API 唔經 mbcp/__init__ re-export（批，v0 API 面穩定優先）。Q7 overdue 定義 disposition∈{erase,destroy,review,transfer}、hold 壓過一切（批）。
 - **E1 三方對照（schema↔SPEC↔code）零停手事件**：enum 值集/required/types 逐格一致（worker 三方對照表 verifier A 覆核中）。
+
+
+## R3-c verifier 輪記錄（2026-12-27）
+
+- **A-F2 防高估記錄（maintainer 裁決 4）**：B-01 主 red leg（pool 超載腿）對 A-34 兩讀法（merge winners vs pre-merge candidates）無鑑別力——pre-merge 讀法下同樣 fail。鑑別力由 discriminating pass leg（loser max_chars=1 唔入 pool，rv_15 disc_b01）獨立承擔。單睇 red leg 會高估覆蓋；組合（red + discriminating pass）先足夠。
+- verifier A：PASS-WITH-FINDINGS（F-1 MEDIUM 已修＝A-F1；F-2/F-3/F-4 照記）。verifier B：PASS-WITH-FINDINGS（12 probes、11/12 紅、self-referential 獨立抽查 ×2 PASS；B-F1 MAJOR 已修＝reversal-discriminating 欄位；B-F2 LOW 已修）。
+- probe 12 誠實注明：PROTOCOL §4.5 常數改動嘅紅來自 KIT_MANIFEST protocol_md_sha256 pin（間接有牙），KAT test 唔讀 PROTOCOL.md。
