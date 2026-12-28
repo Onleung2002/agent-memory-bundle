@@ -862,7 +862,7 @@ CASES = [
         "patches": [
             (
                 "mbcp/_schema.py",
-                '    if not isinstance(value, str) or not _DATE_TIME_RE.match(value):\n        raise ValueError(f"not an RFC3339 date-time: {value!r}")\n    if "." not in value:\n        return datetime.fromisoformat(value.replace("Z", "+00:00"))\n    head, rest = value.split(".", 1)\n    tz = "+00:00" if rest.endswith("Z") else rest[-6:]\n    frac = rest[:-1] if rest.endswith("Z") else rest[-6:]\n    if len(frac) < 6:\n        frac = frac.ljust(6, "0")\n        return datetime.fromisoformat(f"{head}.{frac}{tz}")\n    base = datetime.fromisoformat(f"{head}{tz}")\n    micros = (int(frac) * 1_000_000) // (10 ** len(frac))\n    return base + timedelta(microseconds=micros)\n',
+                '    if not isinstance(value, str) or not _DATE_TIME_RE.match(value):\n        raise ValueError(f"not an RFC3339 date-time: {value!r}")\n    if "." not in value:\n        return datetime.fromisoformat(value.replace("Z", "+00:00"))\n    head, rest = value.split(".", 1)\n    tz = "+00:00" if rest.endswith("Z") else rest[-6:]\n    frac = rest[:-1] if rest.endswith("Z") else rest[:-6]\n    if len(frac) < 6:\n        frac = frac.ljust(6, "0")\n        return datetime.fromisoformat(f"{head}.{frac}{tz}")\n    base = datetime.fromisoformat(f"{head}{tz}")\n    micros = (int(frac) * 1_000_000) // (10 ** len(frac))\n    return base + timedelta(microseconds=micros)\n',
                 '    return datetime.fromisoformat(value.replace("Z", "+00:00"))\n',
             )
         ],
