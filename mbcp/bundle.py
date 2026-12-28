@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from . import _schema
+from ._schema import parse_rfc3339
 from .canonical import canonical_bytes, canonical_sha256, normalize_id, utc_now
 
 MBCP_VERSION = "0.1"
@@ -529,7 +530,7 @@ def _check_deleted_at_rfc3339(value, path):
     (validate_tombstone) and the load path (check_tombstone_on_load).
     """
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = parse_rfc3339(value)
     except (ValueError, AttributeError):
         raise _err(
             path,
@@ -552,7 +553,7 @@ def _check_rfc3339_timestamp(value, path, error_cls=None):
     if error_cls is None:
         error_cls = LoadValidationError
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = parse_rfc3339(value)
     except (ValueError, AttributeError):
         raise error_cls(
             f"{path}: must be a parseable RFC3339 timestamp "
@@ -961,7 +962,7 @@ def _parse_rfc3339(value):
     """Parse an RFC3339 timestamp to an aware datetime; ValueError typed."""
     if not isinstance(value, str):
         raise ValueError(f"expected an RFC3339 string, got {type(value).__name__}")
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    dt = parse_rfc3339(value)
     if dt.tzinfo is None:
         raise ValueError("naive timestamp without timezone info")
     return dt

@@ -16,8 +16,9 @@ first still wins over them silently — the importer contract is
 only the store-side journal gates ingestion.
 """
 
-from datetime import datetime, timezone
+from datetime import timezone
 
+from ._schema import parse_rfc3339
 from .canonical import canonical_sha256, normalize_id
 
 
@@ -68,7 +69,7 @@ def _parse_ts(value):
     note in SPEC 1.6.
     """
     try:
-        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        dt = parse_rfc3339(value)
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return (0, dt, "")
