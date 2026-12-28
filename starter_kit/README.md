@@ -1,4 +1,4 @@
-# MBCP Second-Implementation Starter Kit (v0.2.0, K1–K3 rounds)
+# MBCP Second-Implementation Starter Kit (v0.3.0, K1–K3 + R3-c rounds)
 
 > **Honesty first (RFC R1 Q6):** a starter kit self-check is a
 > **self-declaration tool, not a conformance proof**. Recognized

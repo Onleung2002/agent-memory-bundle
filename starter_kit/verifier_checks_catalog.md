@@ -26,7 +26,15 @@ propagation packs and acks — against rules traceable to SPEC clauses.
   governs process behavior (locks, retry queues, key files) or lacks a
   pinned artifact field; reported as **SKIP** with the reason.
 
-Summary: **42 checks** — **26 DERIVED**, **16 NOT DERIVED (SKIP)**.
+Summary: **42 checks** — **36 DERIVED**, **6 NOT DERIVED (SKIP)**.
+
+R3-c conversion note (2026-12-27): ten former SKIP legs became DERIVED
+once their ambiguities were PINNED — A-34/A-35/A-40/A-46/A-47/A-48/A-49
+(Isaac rulings 2026-12-16, normative text commit `5421f16`; PROTOCOL.md
+§4.1/§4.3/§4.4). Each converted row below carries its judgment basis
+(SPEC clause + ruling). The six remaining skips are runtime-only clauses
+(X-01–X-04), the L3 no-proof-schema gap (L-01), and the conditionally
+supplied accept-list (P-06).
 
 ## 1. Canonicalization and integrity foundation (supporting §1.2 digest chain)
 
@@ -55,30 +63,30 @@ Summary: **42 checks** — **26 DERIVED**, **16 NOT DERIVED (SKIP)**.
 | W-01 | Store-journal write-boundary rejection | §1.2 (寫入邊界, A-37 pinned) | `store.tombstones` vs incoming `records` | Rejects with a typed error naming the id any incoming record copy (any lifecycle, any digest, case-variant id) whose normalized id is already tombstoned in the STORE journal. | DERIVED |
 | W-02 | Journal-only boundary scope | §1.2, A-37 pinned (f12/F2 control) | incoming-only tombstone + same-id record | A bundle carrying both a tombstone and a record for an id absent from the store journal is accepted and filtered tombstone-first, not rejected. | DERIVED |
 | W-03 | Import store-side tombstone removal | §1.2 (Import 對 store 嘅刪除, A-19 pinned) | store + incoming bundle + post-import state | When a post-import state is supplied alongside the pre-import store and incoming bundle, no record targeted by store or incoming tombstones survives in the post-import state. | DERIVED (requires store+bundle+result triple) |
-| W-04 | Manifest and record structural validation | §1.5; `manifest.v0.json`, `bundle-record.v0.json` | manifests and records | Enforces required keys (manifest's 4 keys, record's 10 keys, `load_policy`'s 4 keys), types, enums, `max_chars >= 1`, and `integrity.algo == "sha256"`. | DERIVED |
+| W-04 | Manifest and record structural validation | §1.5; `manifest.v0.json`, `bundle-record.v0.json`; A-40 PINNED | manifests and records | Enforces required keys (manifest's 4 keys on build/store/incoming artifacts, record's 10 keys, `load_policy`'s 4 keys), types, enums, `max_chars >= 1`, and `integrity.algo == "sha256"`. A-F1 fix (maintainer ruling 2026-12-26): load-path `bundles_input` mirrors the A-40 tolerant reader — only `bundle.id` is required, missing `mbcp_version`/`records`/`tombstones` are tolerated (schema-known keys stay allowed when present), consistent with B-03. | DERIVED |
 | W-05 | Secret/exportable consent invariant | §1.3, A-31; `bundle-record.v0.json` | `provenance.sensitivity` × `consent.exportable` | `provenance.sensitivity == "secret"` must not combine with `consent.exportable == true`. | DERIVED |
-| W-06 | `consent.retention` time-expiry / grant validity | §1.3; `bundle-record.v0.json` | `consent.retention` | Schema types `retention` as an unconstrained string with no TTL or `expires_at` field, so time-based grant expiry cannot be evaluated. | NOT DERIVED (ambiguity A-46 OPEN) — SKIP |
+| W-06 | `consent.retention` time-expiry / grant validity | §1.3, §1.3.1; A-46 | `consent.retention` × manifest `retention_window` | v1 makes NO temporal judgement on the opaque UMP `consent.retention` string (no `expires_at`/grant-validity field); every supplied manifest-level `retention_window` block must satisfy schemas/manifest.v0.json (trigger/duration/deadline_type/disposition/hold shapes). | DERIVED (A-46 PINNED, ruling 2026-12-16, commit `5421f16`)  B-F2 fix (maintainer ruling 2026-12-26): the mirror also enforces `duration.number >= 1` under `none=false`, aligned with the schema minimum and the runtime gate (mbcp/bundle.py). |
 
 ## 4. Load-budget ambiguity edges (SPEC §1.1 / §1.5)
 
 | ID | Check | SPEC clause | Target artifact / field | One-sentence check logic | Status |
 |---|---|---|---|---|---|
-| B-01 | Class budget min-`max_chars` candidate set | §1.1 | candidate records for class budget | Whether "入選 records" means pre-merge candidates or merge winners is undecided, so class-budget minimum computation is not enforced. | NOT DERIVED (ambiguity A-34 OPEN) — SKIP |
-| B-02 | Duplicate bundle-id tiebreak survival | §1.1 | manifests sharing `bundle.id` | Whether content-digest ordering only sorts manifests or also eliminates the loser is undecided, so duplicate-bundle survival is not enforced. | NOT DERIVED (ambiguity A-35 OPEN) — SKIP |
-| B-03 | Load-path tolerant-reader missing `bundle.id` | §1.5 | load-path manifests | Missing `bundle.id` tolerance on the load path is undecided (build-path manifests require it via W-04). | NOT DERIVED (ambiguity A-40 OPEN) — SKIP |
+| B-01 | Class budget min-`max_chars` candidate set | §1.1; A-34 | merge winners × load output | The effective class budget is the min `max_chars` over merge WINNERS only (post policy-exclusion / digest-validation / per-id merge); with bundles + load_result supplied, per-class loaded body totals must fit those winner-only budgets. | DERIVED (A-34 PINNED, ruling 2026-12-16, commit `5421f16`; requires bundles+load_result, else SKIP) |
+| B-02 | Duplicate bundle-id tiebreak survival | §1.1; A-35 | manifests sharing `bundle.id` × load output | All duplicate-bundle-id manifests participate in load (content digest is a sort key only, never an elimination key); with bundles + load_result supplied, every loaded record must BE the cross-manifest merge winner for its id (pre-merge elimination would surface as a loser surviving in output). | DERIVED (A-35 PINNED, ruling 2026-12-16, commit `5421f16`; requires bundles+load_result, else SKIP) |
+| B-03 | Load-path `bundle.id` requirement | §1.5; A-40 | load-path manifests | A load-path manifest missing `bundle.id` (or carrying an invalid one) is rejected — the empty string is not an accepted sort key; a missing `mbcp_version` is tolerated on the load path. | DERIVED (A-40 PINNED, ruling 2026-12-16, commit `5421f16`; requires load-path bundles, else SKIP) |
 
 ## 5. L1 deletion receipt: envelope, tombstone, inventory, supersession (SPEC §1.2.1, §1.2.2, §1.2.4)
 
 | ID | Check | SPEC clause | Target artifact / field | One-sentence check logic | Status |
 |---|---|---|---|---|---|
 | R-01 | Receipt envelope and body schema | §1.2.6; `deletion-receipt.v0.json` (PROTOCOL.md §4.1) | receipt envelope | Enforces required `receipt`/`integrity`/`attestation_sig`, 17 required receipt keys (+ optional `supersedes`), `additionalProperties: false`, consts (`spec_version="0.1"`, `level="L1"`, `derived_artifacts_verified=false`), hex patterns, and `limitations` minItems 1. | DERIVED |
-| R-02 | Embedded tombstone and `tombstone_digest` | §1.2; `deletion-receipt.v0.json` (PROTOCOL.md §4.1); A-49 | `receipt.tombstone`, `receipt.tombstone_digest` | Embedded tombstone passes T-01/T-02 and `tombstone_digest` matches `^[0-9a-f]{64}$` (DERIVED); whether the digest preimage is `canonical_sha256(receipt.tombstone)` and whether receipt `target_id`/`reason`/`derived_artifacts` must mirror the tombstone is undecided (SKIP leg). | DERIVED (tombstone shape + hex64 pattern); preimage/mirror SKIP (ambiguity A-49 OPEN) |
+| R-02 | Embedded tombstone and `tombstone_digest` | §1.2; `deletion-receipt.v0.json`; A-49 | `receipt.tombstone`, `receipt.tombstone_digest` | Embedded tombstone passes T-01/T-02, `tombstone_digest == canonical_sha256(receipt.tombstone)`, and top-level `target_id`/`reason`/`derived_artifacts` exactly mirror the embedded tombstone. | DERIVED (A-49 PINNED, ruling 2026-12-16, commit `5421f16`) |
 | R-03 | `removed_records` entry shape | §1.2.1/§1.2.2; `deletion-receipt.v0.json` | `receipt.removed_records[]` | Each removed-record entry carries `id` (minLength 1) and `digest` (lowercase hex64); matching against pre-deletion copies requires a supplied snapshot. | DERIVED |
 | R-04 | Inventory block internal consistency | §1.2.4; PROTOCOL.md §4.1 | `receipt.inventory.{bundle_set,inventory_digest}` | `bundle_set` is a sorted list of unique non-empty bundle ids and `inventory_digest == canonical_sha256(bundle_set)`. | DERIVED |
 | R-05 | Inventory point-in-time reconciliation | §1.2.4 (`check_inventory=True`) | `receipt.inventory.bundle_set` vs root bundle ids | Compares the recorded pre-deletion set against the co-supplied root manifest set (naming added and missing ids); store growth after issuance is not falsified. | DERIVED (requires co-supplied manifests; otherwise SKIP) |
 | R-06 | Supersession chain integrity | §1.2.2 | `receipt.supersedes` chain | Every `supersedes` references an existing receipt's `integrity.digest` and the chain is acyclic; a missing/mismatched link fails closed. (Recorded defensive guard beyond SPEC text: cross-`target_id` links are also rejected.) | DERIVED |
 | R-07 | Under-report immutability (no self-healing) | §1.2.1, A-38 pinned | receipt chain | In a supplied receipt chain, each superseding receipt's `removed_records` (id, digest) set covers the prior receipt's removal accounting, so under-report cannot be self-healed by shrinking a re-issued receipt. | DERIVED (requires receipt chain) |
-| R-08 | Receipt envelope `integrity.digest` preimage | §1.2.6; PROTOCOL.md §4.1 | envelope `integrity.digest` | Whether the digest preimage is `{"receipt": ...}` or the inner `receipt` dict is unpinned, so envelope digest equality is not enforced. | NOT DERIVED (ambiguity A-47 OPEN) — SKIP |
+| R-08 | Receipt envelope `integrity.digest` preimage | §1.2.6; PROTOCOL.md §4.1; A-47 | envelope `integrity.digest` | Envelope `integrity.digest == canonical_sha256(receipt)` over the INNER `receipt` body only (excluding `integrity` and `attestation_sig`), NOT the `{"receipt": ...}` wrapper. | DERIVED (A-47 PINNED, ruling 2026-12-16, commit `5421f16`) |
 
 ## 6. L3 derived-artifact erasure and L4 cryptographic attestation (SPEC §1.2.6)
 
@@ -86,20 +94,20 @@ Summary: **42 checks** — **26 DERIVED**, **16 NOT DERIVED (SKIP)**.
 |---|---|---|---|---|---|
 | L-01 | L3 derived-artifact erasure proof | §1.2 (L3); `deletion-receipt.v0.json` | `derived_artifacts`, `derived_artifacts_verified` | L1 receipts pin `derived_artifacts_verified: false` and v0.1 defines no L3 erasure-proof artifact schema, so L3 cannot be proven from artifacts. | NOT DERIVED (no v0.1 L3 proof schema) — SKIP |
 | L-02 | Ed25519 receipt envelope signature | §1.2.6; PROTOCOL.md §4.1 | `attestation_sig`, `attestation_pubkey` | Verifies RFC 8032 ed25519 signature over canonical `{"integrity": ..., "receipt": ...}` against `bytes.fromhex(attestation_pubkey)`, rejecting non-canonical/identity/small-order pubkeys and `S >= L`; missing or mismatched signatures fail closed. | DERIVED |
-| L-03 | `key_id` fingerprint input encoding | §1.2.6; PROTOCOL.md §4.1 | `receipt.key_id` | Whether SHA-256[:16] hashes the raw 32-byte public key or the 64-char lowercase hex text is unpinned. | NOT DERIVED (ambiguity A-47 OPEN) — SKIP |
+| L-03 | `key_id` fingerprint input encoding | §1.2.6; PROTOCOL.md §4.1; A-47 | `receipt.key_id` | `key_id == SHA-256(raw 32-byte attestation_pubkey)[:16]` lowercase hex — the hash input is the raw key bytes, NOT the 64-char hex text. | DERIVED (A-47 PINNED, ruling 2026-12-16, commit `5421f16`) |
 
 ## 7. L2 propagation pack and ack (SPEC §1.2.6, §1.2.7, §2)
 
 | ID | Check | SPEC clause | Target artifact / field | One-sentence check logic | Status |
 |---|---|---|---|---|---|
 | P-01 | Propagation pack schema | §1.2.6; `propagation-pack.v0.json` (PROTOCOL.md §4.3) | pack envelope | Enforces required `pack`/`integrity`/`attestation_sig`, 8 required pack keys, `additionalProperties: false`, hex patterns, and tombstone item shapes. | DERIVED |
-| P-02 | Pack tombstone digest set | §1.2; `propagation-pack.v0.json` (PROTOCOL.md §4.3); A-49 | `pack.tombstones`, `pack.tombstone_digests` | `tombstones` is an array of valid tombstones and `tombstone_digests` is an array of hex64 strings (DERIVED); whether the digests must equal the sorted canonical SHA-256 digests of `pack.tombstones` is undecided (SKIP leg). | DERIVED (array + hex64 pattern); preimage SKIP (ambiguity A-49 OPEN) |
+| P-02 | Pack tombstone digest set | §1.2; `propagation-pack.v0.json`; A-49 | `pack.tombstones`, `pack.tombstone_digests` | `tombstone_digests` is the PRE-SORTED list (verifier-side sorting would silently repair non-canonical producers) of `canonical_sha256(tombstone)` over each `pack.tombstones` item. | DERIVED (A-49 PINNED, ruling 2026-12-16, commit `5421f16`) |
 | P-03 | Pack digest binds `source_root` | §2 (audit-7 tightening); PROTOCOL.md §4.3 | `pack.pack_digest`, `pack.attestation` | `pack_digest == canonical_sha256({"source_root": ..., "tombstone_digests": sorted(...)})` and `attestation.{source_root,pack_digest,issued_at}` mirror the pack body. | DERIVED |
 | P-04 | Ed25519 propagation pack signature | §1.2.6; PROTOCOL.md §4.3 | `attestation_sig`, `attestation_pubkey` | Verifies RFC 8032 ed25519 signature over canonical `{"integrity": ..., "pack": ...}` with the same keypoint/scalar checks as L-02 (intake verifies before the digest gate). | DERIVED |
-| P-05 | Pack envelope `integrity.digest` and `key_id` | §1.2.6; PROTOCOL.md §4.3 | `integrity.digest`, `key_id` | Same unpinned preimages as R-08 and L-03. | NOT DERIVED (ambiguity A-47 OPEN) — SKIP |
+| P-05 | Pack envelope `integrity.digest` and `key_id` | §1.2.6; PROTOCOL.md §4.3; A-47 | `integrity.digest`, `key_id` | Envelope `integrity.digest == canonical_sha256(pack)` over the INNER `pack` body and `key_id == SHA-256(raw 32-byte attestation_pubkey)[:16]` — same preimages as R-08/L-03. | DERIVED (A-47 PINNED, ruling 2026-12-16, commit `5421f16`) |
 | P-06 | Propagation intake accept-list authorization | §1.2.7 | destination root accept-list | Unconfigured accept-list or unknown `key_id` must fail closed; standalone artifacts carry no destination root config unless `--accept-list` is supplied. | NOT DERIVED without `--accept-list` (runtime root config) — SKIP; DERIVED when supplied |
 | ACK-01 | Propagation ack schema and pack binding | §1.2; `propagation-ack.v0.json` (PROTOCOL.md §4.4) | ack envelope + co-supplied pack | Enforces required ack keys and, when a pack is co-supplied, `for_source_root == pack.source_root`, `pack_digest == pack.pack_digest`, and `imported_tombstone_digests` set-equal to `pack.tombstone_digests`. | DERIVED |
-| ACK-02 | Propagation ack envelope `integrity.digest` preimage | `propagation-ack.v0.json` | ack envelope `integrity.digest` | PROTOCOL.md §4.4 does not state whether the digest hashes `{"ack": ...}` or the inner `ack` dict (same gap family as A-47). | NOT DERIVED (ambiguity A-48 OPEN) — SKIP |
+| ACK-02 | Propagation ack envelope `integrity.digest` preimage | §1.2.7; PROTOCOL.md §4.4; A-48 | ack envelope `integrity.digest` | Envelope `integrity.digest == canonical_sha256(ack)` over the INNER `ack` body (excluding `integrity`), NOT the `{"ack": ...}` wrapper; the ack remains an unsigned digest-chain-only artifact. | DERIVED (A-48 PINNED, ruling 2026-12-16, commit `5421f16`) |
 
 ## 8. Runtime-only §1.2.x clauses (no static artifact projection)
 

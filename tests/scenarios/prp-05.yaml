@@ -1,0 +1,295 @@
+{
+  "id": "PRP-05",
+  "spec_version": "0.1",
+  "level": "harness",
+  "title": "cross-root propagation: a re-signed pack with reversed tombstone queue order applies identically (A-44 queue order != id order fixture)",
+  "op": "propagate",
+  "comment": "K1 ruling gap / A-44 fixture (R3-c): the pack's tombstone queue order must not affect the destination apply result. With the fixed scenario clock, export orders the tombstones by canonical SHA-256: rec-003 (054f1b0e...) before rec-002 (3a01fc12...) — i.e. queue order already differs from id lexical order. input.resign_reversed then reverses the array to [rec-002, rec-003] (== id order), re-binds the envelope digest (A-47 inner body) and re-signs with the source root key, so the destination receives a fully valid pack whose queue order differs from the export order. Tombstone apply is tombstone-first set semantics (SPEC 1.2), so both orders must yield the same destination state; this scenario pins that. If a future apply path ever becomes order-sensitive, this fixture goes red and the sensitivity must be reported as an A-44 OPEN QUESTION instead of being pinned silently. expect.dest_journal_target_order (B-F1 fix, verifier B probe 11, maintainer ruling 2026-12-26) pins the REVERSED import order in the destination tombstone journal — a reversal-discriminating output, so a runner that silently drops the resign_reversed block fails this field and the fixture can no longer become vacuous with the suite green.",
+  "input": {
+    "source_bundles": [
+      {
+        "bundle": {
+          "id": "sc-prp05-src"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-001",
+            "kind": "fact",
+            "body": "synthetic prp05 copy one",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "3d97b3161cc9cc7b0a8788860fb552fbd3ac1cd698f0896e4412601394c22886"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-002",
+            "kind": "fact",
+            "body": "synthetic prp05 copy two",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "cce21ec537fa8a4a5eafceac55fe22dd7afc3bc6606c13a6e074b9d96291f9b6"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-003",
+            "kind": "fact",
+            "body": "synthetic prp05 copy three",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "fd3e66a9266b9c5b63be97302fb6864f866dbd5b6deb184297357c858eb552dc"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-004",
+            "kind": "fact",
+            "body": "synthetic prp05 copy four",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "08fe5d1bdf04131f7241be14ed5a9e77c3ae2d5619a1f5cdc69d335a0fe7f895"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      }
+    ],
+    "dest_bundles": [
+      {
+        "bundle": {
+          "id": "sc-prp05-dst"
+        },
+        "mbcp_version": "0.1",
+        "records": [
+          {
+            "id": "rec-001",
+            "kind": "fact",
+            "body": "synthetic prp05 copy one",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "3d97b3161cc9cc7b0a8788860fb552fbd3ac1cd698f0896e4412601394c22886"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-002",
+            "kind": "fact",
+            "body": "synthetic prp05 copy two",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "cce21ec537fa8a4a5eafceac55fe22dd7afc3bc6606c13a6e074b9d96291f9b6"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-003",
+            "kind": "fact",
+            "body": "synthetic prp05 copy three",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "fd3e66a9266b9c5b63be97302fb6864f866dbd5b6deb184297357c858eb552dc"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          },
+          {
+            "id": "rec-004",
+            "kind": "fact",
+            "body": "synthetic prp05 copy four",
+            "scope": {
+              "owner": "user-synthetic-01"
+            },
+            "time": {
+              "created": "2026-11-05T08:00:00Z"
+            },
+            "lifecycle": "active",
+            "provenance": {
+              "source": "synthetic-fixture"
+            },
+            "consent": {
+              "exportable": true
+            },
+            "integrity": {
+              "algo": "sha256",
+              "digest": "08fe5d1bdf04131f7241be14ed5a9e77c3ae2d5619a1f5cdc69d335a0fe7f895"
+            },
+            "mbcp": {
+              "load_policy": {
+                "priority": "standard",
+                "max_chars": 4096,
+                "on_budget_exceed": "skip",
+                "merge": "append_first_wins"
+              }
+            }
+          }
+        ],
+        "tombstones": []
+      }
+    ],
+    "delete": [
+      {
+        "bundle_id": "sc-prp05-src",
+        "target_id": "rec-002",
+        "reason": "user requested erasure"
+      },
+      {
+        "bundle_id": "sc-prp05-src",
+        "target_id": "rec-003",
+        "reason": "user requested erasure"
+      }
+    ],
+    "resign_reversed": true
+  },
+  "expect": {
+    "dest_record_ids": [
+      "rec-001",
+      "rec-004"
+    ],
+    "dest_journal_target_order": [
+      "rec-002",
+      "rec-003"
+    ]
+  }
+}

@@ -30,7 +30,7 @@ SCENARIO_DIR = KIT_ROOT / "scenarios"
 MANIFEST_PATH = KIT_ROOT / "KIT_MANIFEST.json"
 PROTOCOL_PATH = KIT_ROOT / "PROTOCOL.md"
 
-KIT_VERSION = "0.2.0"
+KIT_VERSION = "0.3.0"
 PROTOCOL_NAME = "mbcp-starter-kit-subprocess-json"
 PROTOCOL_VERSION = "0.1"
 ARTIFACT_FILES = ("README.md", "reference_verifier.py", "verifier_checks_catalog.md")
