@@ -67,6 +67,15 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
           "description": "MUST equal canonical_sha256(receipt.tombstone). Receipt top-level target_id, reason and derived_artifacts MUST exactly mirror receipt.tombstone (SPEC 1.2.6, A-49 PINNED 2026-12-16)."
+        },        "erasure_status": {
+          "type": "string",
+          "enum": ["complete", "pending_propagation", "residue_found"],
+          "description": "R3-c absorption round (maintainer ruling 2026-12-27, three-direction pre-answer): the issuing root's DECLARED erasure status at receipt top level (same layer as tombstone_digest, bound by the envelope digest and the L4 signature). Three states: complete (no known residue), pending_propagation (deletion signal recorded, propagation outstanding), residue_found (known residue locations exist). residue_found MUST NOT be treated as complete - any declared residue means the status is not complete (SPEC 1.2 / RFC section 9 honesty block). This is the executing root's declaration channel, not an independently verified fact; consumers must not read it as proof that content is gone."
+        },
+        "residue_stores": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "R3-c absorption round (maintainer ruling 2026-12-27): DECLARED list of stores/locations where residue is known or suspected. Declaration-only: the receipt asserts the list; no scanning or residue verification is performed or implied at v0.1 scope (residue scanning is a deployment-layer concern, outside the v0.1 artifact schema). Absent or empty list with erasure_status=complete is the honest default for an L1 receipt."
         },
         "removed_records": {
           "type": "array",

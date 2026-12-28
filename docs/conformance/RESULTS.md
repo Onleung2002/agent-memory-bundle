@@ -7,11 +7,11 @@
 | 項目 | 值 |
 |---|---|
 | Suite run 日期 | 2026-12-27 |
-| Code under test | `710e0228bd935e69bd85d5d6c01e39b4a034dcac`（R3-c kit 對照收斂 + 吸收節 + verifier findings 修復輪） |
+| Code under test | `99616883e63024284dc48e403e2cd155d5f9f700`（R3-c kit 對照收斂 + 吸收節 + verifier findings 修復輪；吸收 schema micro-round 隨後 additive 落地） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
-| Unit tests | **544 passed / 0 failed**（49 個 test 檔） |
+| Unit tests | **548 passed / 0 failed**（50 個 test 檔） |
 | Conformance scenarios | **40 passed / 0 failed**（40 個 YAML scenario 檔） |
-| 合計 | **584 deterministic cases，全部 passing** |
+| 合計 | **588 deterministic cases，全部 passing** |
 | Runner exit 語意 | 任何 non-pass（fail 或 import error）令 runner exit 1 |
 
 ## 重跑方法
@@ -19,7 +19,7 @@
 純 Python 3.11+ stdlib，零第三方依賴：
 
 ```bash
-python3 tools/run_tests.py         # 544 unit tests
+python3 tools/run_tests.py         # 548 unit tests
 python3 tools/run_scenarios.py     # 40 conformance scenarios
 python3 tools/prove_red.py         # 43 mutation cases, each must turn red
 ```
@@ -44,6 +44,7 @@ python3 tools/prove_red.py         # 43 mutation cases, each must turn red
 | 2026-12-23 | `307e14e`（R3-b2 收口補錄：CI run 51349155195 failure 誠實記錄——① guard 數字錯：首輪 sweep 喺全套未真綠前用推算數字（491 推算 vs 492 實數、scenario 30 未更新），maintainer 程序改死「全套真綠→inventory 生成數→寫 docs→guard 驗→先 push」；② kit_31 程序矛盾：snapshot regen 推遲 R3-c 但 CI gate 要全套綠——maintainer 批 snapshot sync 提前（四檔純複製 + KIT_MANIFEST 機器重算 + sc_kit_21 pin 改衍生數），R3-c 其餘照做） | 492 / 0 | 34 / 0 | 526 passing |
 | 2026-12-26 | `5c80fca`（R3-b3：erasure_class D0–D4 對應 + per-class preconditions（§1.2.9）、actors block 四 role + on_behalf_of/basis + journal_pos replay property 級 void + rollback 缺號（§1.2.11）、retention_window 結構/單一排程/hold 拒刪/load 警告/overdue 標記（§1.3.1+§3.1）、A-45 五態 L1 誠實預設、journal 鏈 convention KAT（genesis SHA-256("") + preimage 常數 pin，M-1 款）、RET-01/02/03 + EPR-01/02 harness scenarios、prove_red 43 cases。verifier 輪裁決落地：A-F1 單一排程兩步繞過封死（put(A)→put(None)→put(B) 拒）+ A-F4 hostile input typed 化兩處 + A-F5 docstring 修正 + B-F1/F-B2/F-B3 三條 honest-forgery pin（verify-path L2+ 綁定/pack-intake L2+ 綁定/erasure_class mirror）。誠實位：§3.1 point 2 fixed-on-apply 呢輪只落地 verify 腿，apply 腿（重算並套用 due_date）pending R3-c/部署層——BACKLOG 記錄） | 542 / 0 | 39 / 0 | 581 passing |
 | 2026-12-27 | `710e022`（R3-c：kit 對照收斂收尾——K3 verifier 十條 SKIP 腿轉 DERIVED（每條 machine-checkable check + 紅 pin；catalog 42 = 36 DERIVED / 6 KEEP-SKIPPED 照理由申報）、demo A-47/A-49 收斂跟 mbcp 現狀（mbcp 零 diff）、kit semver 0.2.0→0.3.0 + KIT_MANIFEST 機器重生、journal 鏈 convention 入 PROTOCOL.md §4.5 normative 節（genesis SHA-256("") + preimage 算式，對齊 KAT pin）、A-44 PRP-05 queue≠id order fixture、吸收節（RFC §9 五句誠實句式 + SPEC §1.2 tombstone truth 句；erasure_status/residue_stores OQ 預答未入 schema）、SPEC §1.2.11 A-F6 句。verifier 輪裁決落地：B-F1 MAJOR（PRP-05 加 reversal-discriminating 欄位——刺激源拆走自動紅）、A-F1（W-04 對 load-path bundles_input 放寬照 A-40 PINNED）、B-F2（W-06 mirror 補 duration.number≥1） | 544 / 0 | 40 / 0 | 584 passing |
+| 2026-12-27 | **R3 線封存（maintainer 終極核實通過）**——六段 SHA 鏈：Phase 1 RFC `e334ac2` → R3-a SPEC `ff50b57` → R3-b1 hardening `37e2153` → R3-b2 八歧義 `64bf5fa` → R3-b3 三 features `0bdfd20` → R3-c 收尾 `9961688`；吸收 schema micro-round（erasure_status 三態 + residue_stores[] additive optional，residue_found ≠ complete；declaration-only 唔掃描；五句誠實位留 RFC）隨後落地 | 548 / 0 | 40 / 0 | 588 passing |
 
 Mutation-red 證明（同日，self-reported at stated commit）：
 
