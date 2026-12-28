@@ -789,3 +789,10 @@ def test_prp05_queue_order_reversal_scenario_shape_pinned():
     assert scenario["input"]["resign_reversed"] is True
     assert [d["target_id"] for d in scenario["input"]["delete"]] == ["rec-002", "rec-003"]
     assert scenario["expect"]["dest_record_ids"] == ["rec-001", "rec-004"]
+    # B-F1 fix (verifier B probe 11, maintainer ruling 2026-12-26): the
+    # reversal stimulus is pinned through its output dependence -- the
+    # destination tombstone journal must record the REVERSED import
+    # order; a runner that silently drops the resign_reversed block
+    # writes the export order and this expect field (and the scenario)
+    # goes red.
+    assert scenario["expect"]["dest_journal_target_order"] == ["rec-002", "rec-003"]

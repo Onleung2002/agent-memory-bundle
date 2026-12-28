@@ -4,7 +4,7 @@
   "level": "harness",
   "title": "cross-root propagation: a re-signed pack with reversed tombstone queue order applies identically (A-44 queue order != id order fixture)",
   "op": "propagate",
-  "comment": "K1 ruling gap / A-44 fixture (R3-c): the pack's tombstone queue order must not affect the destination apply result. With the fixed scenario clock, export orders the tombstones by canonical SHA-256: rec-003 (054f1b0e...) before rec-002 (3a01fc12...) — i.e. queue order already differs from id lexical order. input.resign_reversed then reverses the array to [rec-002, rec-003] (== id order), re-binds the envelope digest (A-47 inner body) and re-signs with the source root key, so the destination receives a fully valid pack whose queue order differs from the export order. Tombstone apply is tombstone-first set semantics (SPEC 1.2), so both orders must yield the same destination state; this scenario pins that. If a future apply path ever becomes order-sensitive, this fixture goes red and the sensitivity must be reported as an A-44 OPEN QUESTION instead of being pinned silently.",
+  "comment": "K1 ruling gap / A-44 fixture (R3-c): the pack's tombstone queue order must not affect the destination apply result. With the fixed scenario clock, export orders the tombstones by canonical SHA-256: rec-003 (054f1b0e...) before rec-002 (3a01fc12...) — i.e. queue order already differs from id lexical order. input.resign_reversed then reverses the array to [rec-002, rec-003] (== id order), re-binds the envelope digest (A-47 inner body) and re-signs with the source root key, so the destination receives a fully valid pack whose queue order differs from the export order. Tombstone apply is tombstone-first set semantics (SPEC 1.2), so both orders must yield the same destination state; this scenario pins that. If a future apply path ever becomes order-sensitive, this fixture goes red and the sensitivity must be reported as an A-44 OPEN QUESTION instead of being pinned silently. expect.dest_journal_target_order (B-F1 fix, verifier B probe 11, maintainer ruling 2026-12-26) pins the REVERSED import order in the destination tombstone journal — a reversal-discriminating output, so a runner that silently drops the resign_reversed block fails this field and the fixture can no longer become vacuous with the suite green.",
   "input": {
     "source_bundles": [
       {
@@ -286,6 +286,10 @@
     "dest_record_ids": [
       "rec-001",
       "rec-004"
+    ],
+    "dest_journal_target_order": [
+      "rec-002",
+      "rec-003"
     ]
   }
 }

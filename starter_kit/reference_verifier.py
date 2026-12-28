@@ -361,6 +361,19 @@ def _validate_retention_window(rw: Any, path: str) -> list[str]:
         number = duration.get("number")
         if number is not None and not _is_int(number):
             problems.append(f"{path}.duration.number must be an integer or null")
+        # B-F2 fix (verifier B LOW, maintainer ruling 2026-12-26): align
+        # the mirror with the schema (`duration.number minimum: 1`) and
+        # the runtime gate (mbcp/bundle.py: none=false requires >= 1) —
+        # duration.number: 0 under none=false is rejected by both and
+        # must not pass this check.
+        if (
+            isinstance(duration.get("none"), bool)
+            and duration["none"] is False
+            and isinstance(number, int)
+            and not isinstance(number, bool)
+            and number < 1
+        ):
+            problems.append(f"{path}.duration.number must be an integer >= 1 when none=false (SPEC 1.3.1)")
         if duration.get("unit") not in RW_UNITS:
             problems.append(f"{path}.duration.unit must be one of ('days', 'weeks', 'months', 'years', null)")
         if not isinstance(duration.get("none"), bool):
@@ -410,11 +423,23 @@ def _validate_retention_window(rw: Any, path: str) -> list[str]:
     return problems
 
 
-def _validate_manifest(manifest: Any, path: str) -> list[str]:
-    required = {"bundle", "mbcp_version", "records", "tombstones"}
+def _validate_manifest(manifest: Any, path: str, *, load_path: bool = False) -> list[str]:
+    # A-F1 fix (verifier A MEDIUM, maintainer ruling 2026-12-26): the
+    # load-path tolerant reader (A-40 PINNED, SPEC 1.5) tolerates a
+    # missing mbcp_version and empty-defaulted records/tombstones; W-04
+    # applies the build-path 4-key requirement to build/store/incoming
+    # artifacts but relaxes to bundle.id-only-required for load-path
+    # bundles_input, mirroring the runtime load() gate.
+    base_required = {"bundle", "mbcp_version", "records", "tombstones"}
+    allowed = base_required | {"retention_window"}
+    if load_path:
+        required = {"bundle"}
+        # tolerate the schema-known manifest keys even when absent
+        allowed = {"bundle", "mbcp_version", "records", "tombstones", "retention_window"}
+    else:
+        required = base_required
     # R3 additive optional manifest-level key (SPEC 1.3.1, A-46 PINNED):
     # retention_window rides at manifest level and stays optional.
-    allowed = required | {"retention_window"}
     problems = _check_keys(manifest, required, allowed, path)
     if not isinstance(manifest, dict):
         return problems
@@ -789,7 +814,9 @@ def run_checks(arts: ArtifactSet) -> list[CheckResult]:
     # W-04: manifest + record structural validation.
     w04_fail = []
     for label, manifest in arts.all_manifests():
-        w04_fail += _validate_manifest(manifest, label)
+        w04_fail += _validate_manifest(
+            manifest, label, load_path=label.startswith("bundles[")
+        )
     if arts.store is not None:
         if not isinstance(arts.store, dict) or set(arts.store) != {"records", "tombstones"}:
             w04_fail.append("store must be an object with exactly 'records' and 'tombstones'")
