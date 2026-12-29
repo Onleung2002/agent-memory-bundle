@@ -8,7 +8,7 @@ minimum, maximum, and local $ref ("#/$defs/...").
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
@@ -16,6 +16,32 @@ SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
 _DATE_TIME_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$"
 )
+
+
+def parse_rfc3339(value: str) -> datetime:
+    """Parse an RFC3339 date-time string to an aware datetime.
+
+    ``_DATE_TIME_RE`` must match (``Z`` or ``±HH:MM`` offset required).
+    Fractions shorter than 6 digits are zero-padded to 6 digits before
+    ``fromisoformat`` (Python 3.10 only accepts 3 or 6 fractional digits);
+    fractions longer than 6 digits are never string-truncated — their
+    microsecond field is computed by integer arithmetic, matching
+    ``fromisoformat``'s sub-microsecond truncation on 3.11+. Raises
+    ValueError on non-string or non-matching/invalid input.
+    """
+    if not isinstance(value, str) or not _DATE_TIME_RE.match(value):
+        raise ValueError(f"not an RFC3339 date-time: {value!r}")
+    if "." not in value:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    head, rest = value.split(".", 1)
+    tz = "+00:00" if rest.endswith("Z") else rest[-6:]
+    frac = rest[:-1] if rest.endswith("Z") else rest[:-6]
+    if len(frac) < 6:
+        frac = frac.ljust(6, "0")
+        return datetime.fromisoformat(f"{head}.{frac}{tz}")
+    base = datetime.fromisoformat(f"{head}{tz}")
+    micros = (int(frac) * 1_000_000) // (10 ** len(frac))
+    return base + timedelta(microseconds=micros)
 
 
 class ValidationError(ValueError):
@@ -91,7 +117,7 @@ def validate(instance, schema, root=None, path="$"):
             if not _DATE_TIME_RE.match(instance):
                 raise ValidationError(f"{path}: {instance!r} is not RFC3339 date-time")
             try:
-                datetime.fromisoformat(instance.replace("Z", "+00:00"))
+                parse_rfc3339(instance)
             except ValueError:
                 raise ValidationError(f"{path}: {instance!r} is not a valid date-time")
 

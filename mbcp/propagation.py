@@ -75,6 +75,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import _schema
+from ._schema import parse_rfc3339
 from .attestation import (
     AttestationError,
     AttestationVerifyError,
@@ -619,7 +620,7 @@ def _verify_pack_signed_only(pack):
 
 def _plus_seconds(timestamp, seconds):
     """Deterministic RFC3339 arithmetic (whole-second UTC 'Z' form)."""
-    dt = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    dt = parse_rfc3339(timestamp)
     dt = dt.astimezone(timezone.utc) + timedelta(seconds=seconds)
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 

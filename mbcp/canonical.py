@@ -17,6 +17,8 @@ import re
 import unicodedata
 from datetime import datetime, timezone
 
+from ._schema import parse_rfc3339
+
 
 class NonFiniteConstantError(ValueError):
     """JSON text contained ``NaN``/``Infinity``/``-Infinity``.
@@ -62,7 +64,7 @@ def normalize_timestamp(value):
     """
     if not isinstance(value, str) or not _TS_RE.match(value):
         return value
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    dt = parse_rfc3339(value)
     dt = dt.astimezone(timezone.utc).replace(microsecond=0)
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
