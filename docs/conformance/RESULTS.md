@@ -21,7 +21,7 @@
 ```bash
 python3 tools/run_tests.py         # 553 unit tests
 python3 tools/run_scenarios.py     # 40 conformance scenarios
-python3 tools/prove_red.py         # 43 mutation cases, each must turn red
+python3 tools/prove_red.py         # 44 mutation cases, each must turn red
 ```
 
 任何一個 runner exit 唔係 0 即代表有 non-pass。呢個 suite 對任何聲稱 conforming 嘅 implementation 可重跑——suite 本身係產品，唔係主 codebase 嘅內部測試。
@@ -46,6 +46,7 @@ python3 tools/prove_red.py         # 43 mutation cases, each must turn red
 | 2026-12-27 | `710e022`（R3-c：kit 對照收斂收尾——K3 verifier 十條 SKIP 腿轉 DERIVED（每條 machine-checkable check + 紅 pin；catalog 42 = 36 DERIVED / 6 KEEP-SKIPPED 照理由申報）、demo A-47/A-49 收斂跟 mbcp 現狀（mbcp 零 diff）、kit semver 0.2.0→0.3.0 + KIT_MANIFEST 機器重生、journal 鏈 convention 入 PROTOCOL.md §4.5 normative 節（genesis SHA-256("") + preimage 算式，對齊 KAT pin）、A-44 PRP-05 queue≠id order fixture、吸收節（RFC §9 五句誠實句式 + SPEC §1.2 tombstone truth 句；erasure_status/residue_stores OQ 預答未入 schema）、SPEC §1.2.11 A-F6 句。verifier 輪裁決落地：B-F1 MAJOR（PRP-05 加 reversal-discriminating 欄位——刺激源拆走自動紅）、A-F1（W-04 對 load-path bundles_input 放寬照 A-40 PINNED）、B-F2（W-06 mirror 補 duration.number≥1） | 544 / 0 | 40 / 0 | 584 passing |
 | 2026-12-27 | **R3 線封存（maintainer 終極核實通過）**——六段 SHA 鏈：Phase 1 RFC `e334ac2` → R3-a SPEC `ff50b57` → R3-b1 hardening `37e2153` → R3-b2 八歧義 `64bf5fa` → R3-b3 三 features `0bdfd20` → R3-c 收尾 `9961688`；吸收 schema micro-round（erasure_status 三態 + residue_stores[] additive optional，residue_found ≠ complete；declaration-only 唔掃描；五句誠實位留 RFC）隨後落地 | 548 / 0 | 40 / 0 | 588 passing |
 | 2026-12-29 | R3-c.1（docs-only language-honesty round）：PAMF/Zhao 0066 external precedents 吸收——SPEC §1.2 PAMF1（「Conflicting records are surfaced, never resolved by recency」）+ PAMF6（「Silence about permissions is not permission」）兩句 normative 語意澄清（現行行為不變）、SECURITY.md PAMF4（「Revocation is not erasure」誠實邊界第 9 項）、USE_CASE_EMPLOYMENT_TRANSITION 開頭核心問題句（0065 use case 改寫，內部記錄）。零 runtime/schema 改動，digests 不受影響 | 548 / 0 | 40 / 0 | 588 passing |
+| 2026-12-29 | fix310（`0f00fa7`）：CPython 3.10 RFC3339 fromisoformat bug——**由 cross-version round 捉到**（3.11/3.12/3.13 全綠、3.10 → 528 passed 20 failed）：`datetime.fromisoformat` 3.10 只收 3/6 位小數，regex `(\.\d+)?` 接受任意位數。修復：`mbcp/_schema.py::parse_rfc3339`（regex 先驗、<6 位 pad-to-6、>6 位整數算術轉微秒——唔用字串截斷，同 3.11+ truncation 語意一致，3.11+ 零變化），七個 fromisoformat call site 全部統一（schema validator/bundle ×3/canonical/propagation/tombstone）。矩陣 pin test（1–7 位 × Z/±hh:mm，3.10 都過）+ prove_red 43→44 cases（pad 拆走 spy pin 兩版本都紅）。**Verified on CPython 3.10.20**（553u+40sc=593 全綠、prove_red 44/44）+ 3.13.5。勘誤：`5ff65ef` commit message 聲稱 RESULTS history row 已寫入但實際 diff 冇——本行為真寫入補返（claim 唔算證據，diff 先算，erratum 記 BACKLOG/friction log） | 553 / 0 | 40 / 0 | 593 passing |
 
 Mutation-red 證明（同日，self-reported at stated commit）：
 

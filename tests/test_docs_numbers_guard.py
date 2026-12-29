@@ -56,6 +56,18 @@ def inventory_counts():
     return unit, scenarios, len(files)
 
 
+def prove_red_case_count():
+    """Count mutation cases from tools/prove_red.py CASES list (authoritative)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "mbcp_prove_red", str(REPO_ROOT / "tools" / "prove_red.py")
+    )
+    mod = importlib.util.module_from_spec(spec)
+    # prove_red mutates files only when run(); importing for CASES is safe
+    spec.loader.exec_module(mod)
+    return len(mod.CASES)
+
+
 def _split_sections(text):
     """Yield (heading_or_None, [(lineno, line), ...]) split on '## ' headings."""
     sections = []
@@ -181,6 +193,16 @@ def check_docs(root, counts=None):
     _check_pattern(
         RESULTS_PATH, rerun_lines, r"#\s*(\d+)\s+conformance scenarios\b", scenarios,
         "RESULTS rerun scenario count", errors,
+    )
+    # prove_red mutation-case count: RESULTS rerun comment + README prose line
+    pr_cases = prove_red_case_count()
+    _check_pattern(
+        RESULTS_PATH, rerun_lines, r"(\d+)\s+mutation cases", pr_cases,
+        "RESULTS rerun prove_red case count", errors, min_hits=0,
+    )
+    _check_pattern(
+        README_PATH, readme_lines, r"(\d+)\s+mutation cases", pr_cases,
+        "README prove_red case count", errors, min_hits=0,
     )
 
     return errors

@@ -287,3 +287,10 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **A-F2 防高估記錄（maintainer 裁決 4）**：B-01 主 red leg（pool 超載腿）對 A-34 兩讀法（merge winners vs pre-merge candidates）無鑑別力——pre-merge 讀法下同樣 fail。鑑別力由 discriminating pass leg（loser max_chars=1 唔入 pool，rv_15 disc_b01）獨立承擔。單睇 red leg 會高估覆蓋；組合（red + discriminating pass）先足夠。
 - verifier A：PASS-WITH-FINDINGS（F-1 MEDIUM 已修＝A-F1；F-2/F-3/F-4 照記）。verifier B：PASS-WITH-FINDINGS（12 probes、11/12 紅、self-referential 獨立抽查 ×2 PASS；B-F1 MAJOR 已修＝reversal-discriminating 欄位；B-F2 LOW 已修）。
 - probe 12 誠實注明：PROTOCOL §4.5 常數改動嘅紅來自 KIT_MANIFEST protocol_md_sha256 pin（間接有牙），KAT test 唔讀 PROTOCOL.md。
+
+
+## Sweep/commit-message erratum（2026-12-29，fix310 收口時捉到）
+
+- **教訓（Isaac 裁決）**：commit message 唔算證據，diff 先算——`5ff65ef` message 聲稱「RESULTS history row: CPython 3.10…」但實際 diff 對 RESULTS.md 只改數字，history row 冇寫入（grep 零命中）。同族先例：K2 `d063d6f` 勘誤。程序面：收口時每個「docs 提及 X」嘅 claim 要對 diff 逐項核實，唔可以信 message。
+- **guard 擴面**：prove_red mutation-case 數字加入 docs-number guard inventory 面（RESULTS rerun 註釋 + README prose，機器從 prove_red.CASES len 對讀）——43→44 漂移類錯誤由 guard 接管。
+- worker 數目帳 erratum：fix310 worker report 報 551u，inventory 生成數實為 553u（+2 erratum）——照 R3-b2 `test_class_budget_excludes_policy_excluded_records_r3b2_a34` erratum 同款，inventory tool 係唯一權威。
