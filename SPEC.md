@@ -27,6 +27,7 @@ load_policy:
 #### 載入裁決細則（v0.1 fix round 1，可測）
 - **Class budget**：`max_chars` 係成個 priority class 嘅預算，唔係 per-record。有效 class budget = 經政策排除（tombstone / authentic `lifecycle:"deleted"`）、integrity digest 驗證及同 id merge 之後嘅 **merge winners** 中，該 priority class 所有 records 嘅**最小** `max_chars`（最保守、與輸入順序無關；A-34 PINNED，Isaac 裁決 2026-12-16），逐 record 累積消耗。Pre-merge copies 同 digest-failed copies 唔參與 min 計算。任何 record 唔可以藉住自己報大數嚟繞過同 class 嘅細預算（no budget laundering）。
 - **Mixed merge modes**（deterministic resolution）：同一 id 嘅 copies 中，任何一個 declare `error_on_conflict` → 即刻 `MergeConflict`；否則**全部** declare `append_last_wins` → 最後者勝；其餘情況（包括 first/last 混合）→ **greatest canonical SHA-256 勝**（A-33 PINNED，K1 round 2026-12-08 採 reading_b；maintenance text fix 2026-12-19 R3-b2 收口——本句舊文字「最先者勝」係 M4 Round C1 修訂前殘留，與 A-33 裁決對齊，行為一直無變）。
+> **PAMF1（Isaac maintainer ruling 2026-12-29；external precedent: PAMF, Chris Richards, 0065/0066）**：Conflicting records are surfaced, never resolved by recency: the loader MUST NOT pick whichever record it found last.
 - **Duplicate bundle id tiebreak**：manifests 排序 key = `(bundle.id, canonical SHA-256 of manifest)`。相同 `bundle.id` 嘅多個 manifests **全部參與載入**，唔淘汰任何一方（A-35 PINNED，Isaac 裁決 2026-12-16）；canonical SHA-256 只用嚟同 `bundle.id` 組成 deterministic 排序 key `(bundle.id, canonical SHA-256)`（結果與 input 順序完全無關）。同 id record 嘅去留由 §1.2 duplicate tiebreak 裁決。
 - **預算消耗順序**：同 class 內 records 按以下順序消耗預算：priority class（critical > standard > opportunistic）→ manifest 排序 key `(bundle.id, canonical SHA-256)` → bundle 內出現位置。同 class 嘅所有喺選拔中存活嘅 records 一齊排隊，唔分 bundle。
 - **`max_chars` 單位**：Unicode code points（Unicode scalar values）——唔係 UTF-8 bytes，唔係 UTF-16 code units。截斷同預算計量同用此單位（對 CJK 內容同 ASCII 有同一語意）。
@@ -110,6 +111,7 @@ L1 receipt 係 immutable artifact——`recover()` 移除咗 receipt 未報告�
 >
 > **Round B hotfix 收緊（second audit，2026-11-11）：**
 > - **Keypoint validation**：`authorize_source`/`load_keypair` 拒絕 small-order、identity、non-canonical encoding 嘅 pubkey（typed reject）——identity-pubkey 零私鑰偽造 primitive（W1）喺 accept-list 配置層封死。
+> - **PAMF6（Isaac maintainer ruling 2026-12-29；external precedent: PAMF, Chris Richards, 0065/0066）**：Silence about permissions is not permission: an absent permission field MUST NOT be read as granted.
 > - **Key loss ≠ first use**：`ensure_keypair` 係 fail-closed——root 內已存在任何 receipt/journal 而私鑰檔缺失時，typed error 要求顯式 rotate；**唔准靜默重生命名新 identity**（W2——靜默重生會令 third-party verifier 靜默失去 chain tail）。
 > - **Pending typed contract**：`retry_pending_propagation` 對所有 typed failure（包括 `DeletionError`）保證「失敗 → 新 pending line appended」契約；schema-invalid 但自洽簽名嘅 pack 喺 signed-only gate 就被拒；dead-lettered pack 唔可以經 `record_pending_propagation` 重新入隊（terminal 係真 terminal）。
 >
