@@ -2,6 +2,8 @@
 
 **來源**：Isaac 2026-11-06 口述場景（產品第一個 real-world anchoring）。
 
+> **核心問題（2026-12-29 增補，改寫自 PAMF use case，Chris Richards, 0065）**：Can a person rejoin work using their prior decisions and standing state — without inheriting unrelated history or permissions? MBCP 嘅答案：經 propagation 帶住 tombstone/deletion 證據鏈過場，permissions 唔跟silence 自動繼承（SPEC §1.2 PAMF6）。**內部記錄；如對外引用請 credit Chris Richards (0065)**。
+
 ## 場景
 
 每人有多個 personal AI agent profiles（如：financial controller / private / research…）。
