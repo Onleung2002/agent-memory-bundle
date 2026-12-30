@@ -296,6 +296,8 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 
 ## Sweep/commit-message erratum（2026-12-29，fix310 收口時捉到）
 
+- **追加（2026-12-30，`82565b9` message 勘誤，Isaac 裁決）**：「message 唔算證據」教訓連 message 自己都犯——`82565b9` message 寫 sweep 前 561u/601，實際 `b6c17c0` +2 後係 563u/603。**程序補丁：commit message 內數字一律由 inventory 輸出 copy-paste，唔准人手打**（下次掂此檔順手入 friction log 正式節）。
+
 - **教訓（Isaac 裁決）**：commit message 唔算證據，diff 先算——`5ff65ef` message 聲稱「RESULTS history row: CPython 3.10…」但實際 diff 對 RESULTS.md 只改數字，history row 冇寫入（grep 零命中）。同族先例：K2 `d063d6f` 勘誤。程序面：收口時每個「docs 提及 X」嘅 claim 要對 diff 逐項核實，唔可以信 message。
 - **guard 擴面**：prove_red mutation-case 數字加入 docs-number guard inventory 面（RESULTS rerun 註釋 + README prose，機器從 prove_red.CASES len 對讀）——43→44 漂移類錯誤由 guard 接管。
 - worker 數目帳 erratum：fix310 worker report 報 551u，inventory 生成數實為 553u（+2 erratum）——照 R3-b2 `test_class_budget_excludes_policy_excluded_records_r3b2_a34` erratum 同款，inventory tool 係唯一權威。
