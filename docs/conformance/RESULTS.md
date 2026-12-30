@@ -9,9 +9,9 @@
 | Suite run 日期 | 2026-12-27 |
 | Code under test | `99616883e63024284dc48e403e2cd155d5f9f700`（R3-c kit 對照收斂 + 吸收節 + verifier findings 修復輪；吸收 schema micro-round 隨後 additive 落地） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
-| Unit tests | **553 passed / 0 failed**（51 個 test 檔） |
+| Unit tests | **561 passed / 0 failed**（53 個 test 檔） |
 | Conformance scenarios | **40 passed / 0 failed**（40 個 YAML scenario 檔） |
-| 合計 | **593 deterministic cases，全部 passing** |
+| 合計 | **601 deterministic cases，全部 passing** |
 | Runner exit 語意 | 任何 non-pass（fail 或 import error）令 runner exit 1 |
 
 ## 重跑方法
@@ -19,9 +19,9 @@
 純 Python 3.11+ stdlib，零第三方依賴：
 
 ```bash
-python3 tools/run_tests.py         # 553 unit tests
+python3 tools/run_tests.py         # 561 unit tests
 python3 tools/run_scenarios.py     # 40 conformance scenarios
-python3 tools/prove_red.py         # 44 mutation cases, each must turn red
+python3 tools/prove_red.py         # 46 mutation cases, each must turn red
 ```
 
 任何一個 runner exit 唔係 0 即代表有 non-pass。呢個 suite 對任何聲稱 conforming 嘅 implementation 可重跑——suite 本身係產品，唔係主 codebase 嘅內部測試。
