@@ -65,13 +65,30 @@ def run_precheck(root):
             env=env,
         )
         if proc.returncode != 0:
-            tail = (proc.stdout + "\n" + proc.stderr).strip()[-3000:]
+            # The docs-number guard is the very thing a sweep brings back
+            # green: when docs are stale (the normal pre-sweep state) those
+            # two tests fail while everything else is green. Tolerate ONLY
+            # test_docs_numbers_guard failures here; any other failing test
+            # refuses the sweep loud.
+            allowed = "test_docs_numbers_guard::"
+            failing = [
+                line for line in (proc.stdout + "\n" + proc.stderr).splitlines()
+                if line.startswith("FAIL ")
+            ]
+            unexpected = [f for f in failing if allowed not in f]
+            if unexpected or not failing:
+                tail = (proc.stdout + "\n" + proc.stderr).strip()[-3000:]
+                print(
+                    f"sweep requires a fully green suite: {script} exited "
+                    f"{proc.returncode}\n{tail}",
+                    file=sys.stderr,
+                )
+                return False
             print(
-                f"sweep requires a fully green suite: {script} exited "
-                f"{proc.returncode}\n{tail}",
+                "precheck: docs-number guard red (expected stale-docs state) "
+                f"- {len(failing)} tolerated guard failure(s)",
                 file=sys.stderr,
             )
-            return False
     return True
 
 
