@@ -289,6 +289,11 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - probe 12 誠實注明：PROTOCOL §4.5 常數改動嘅紅來自 KIT_MANIFEST protocol_md_sha256 pin（間接有牙），KAT test 唔讀 PROTOCOL.md。
 
 
+## 優化輪停手裁決落地（2026-12-30，maintainer ruling）
+
+- **A-44 本體（opt2 worker 停手上報）**：裁定唔開新編號——A-44 已於 2026-12-16 Phase 2 裁 reading_a，output order 無新子歧義；unit pin 落地（`tests/test_a44_unit_pin.py` 兩腿，queue≠id + anti-reading_b）。ledger A-44 行結項。
+- **Q2/orphan fail-closed（opt2 worker 停手上報）**：**maintainer ruled KEEP 2026-12-30, rationale: fail-closed 收緊會越 schema 界（schema 合法組合唔應被 load 拒收——stricter-than-schema 正係 A-F6 教訓反對嘅方向），留 schema 修訂時一併考慮**。code 零改動，tolerance pin `test_orphan_preconditions_block_without_class_is_tolerated` 照留。
+
 ## Sweep/commit-message erratum（2026-12-29，fix310 收口時捉到）
 
 - **教訓（Isaac 裁決）**：commit message 唔算證據，diff 先算——`5ff65ef` message 聲稱「RESULTS history row: CPython 3.10…」但實際 diff 對 RESULTS.md 只改數字，history row 冇寫入（grep 零命中）。同族先例：K2 `d063d6f` 勘誤。程序面：收口時每個「docs 提及 X」嘅 claim 要對 diff 逐項核實，唔可以信 message。
