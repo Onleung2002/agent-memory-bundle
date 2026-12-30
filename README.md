@@ -59,6 +59,8 @@ MBCP’s L1–L4 refer to deletion tiers (in-bundle deletion, cross-bundle tombs
 3. CSA 出 memory supplement / Vanta 出 MEM test pack → 轉做其 verifier 網絡或「刪除取證」深水 niche。
 4. 2028 年 <15 付費 logo 且 ACV <$40k → 商業模型不成立。
 
+新嚟實作者：由 [docs/G1_ONBOARDING.md](docs/G1_ONBOARDING.md) 一頁開始（clean clone → selfcheck → 全套三命令 → run record）。
+
 ## Proving the checks go red
 
 A green suite only means something if the same suite can go red when a pinned rule is broken. `tools/prove_red.py` makes that failure mode rerunnable by anyone:
