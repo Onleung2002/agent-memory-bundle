@@ -41,7 +41,7 @@ supplied accept-list (P-06).
 | ID | Check | SPEC clause | Target artifact / field | One-sentence check logic | Status |
 |---|---|---|---|---|---|
 | C-01 | Canonical structural normalization | §1.4 | every digest/signature preimage | Object keys sorted recursively in UTF-8 code-point order, no extra whitespace, non-finite floats rejected, values verbatim (parse-back equality). | DERIVED |
-| C-02 | Raw-UTF-8 canonical encoding | §1.4 | string values in preimages | Non-ASCII characters are emitted directly as UTF-8 (`ensure_ascii=false` semantics), never `\uXXXX` escapes. | DERIVED |
+| C-02 | Raw-UTF-8 canonical encoding | §1.4 | string values in preimages | Non-ASCII characters are emitted directly as UTF-8 (`ensure_ascii=false` semantics), never `\uXXXX` escapes. This is a canonical-form self-check of the encoding produced from parsed values: escapes emitted by an upstream producer's JSON serializer are unobservable after JSON parse, and a literal `\u` sequence inside non-ASCII text is not an escape, so this check does not establish the producer's original wire encoding. | DERIVED |
 | C-03 | Record body digest binding | §1.6, §3a (A-12/A-41 pinned) | `records[].integrity.digest` vs `records[].body` | Digest equals lowercase hex SHA-256 of `canonical_bytes(body)` (JSON string encoding including quotes); mismatching copies are excluded from active output and reported in `dropped_ids` when a load result is supplied. | DERIVED |
 | C-04 | Truncation re-digest and mark | §1.6 | loaded output `records[].integrity.{digest,truncated}` | In a supplied load result, a record marked `integrity.truncated=true` carries the recomputed canonical digest of its truncated body. | DERIVED (requires load-output context) |
 

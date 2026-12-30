@@ -3,7 +3,12 @@ on: [push, pull_request]
 
 jobs:
   guard:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ['3.10', '3.11', '3.12', '3.13']
     env:
       # Bytecode caching must not participate in any gate step: a stale
       # .pyc whose (mtime,size) header coincidentally matches a mutated
@@ -14,6 +19,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
       - name: "Test-count guard (all tests: unit + scenarios)"
         run: bash tools/test_count_guard.sh origin/main HEAD
       - name: Test-count guard self-check (deliberate violation MUST fail the gate)
@@ -29,14 +37,20 @@ jobs:
         run: python3 tools/run_tests.py
       - name: Conformance scenarios
         run: python3 tools/run_scenarios.py
-      - name: Workflow lint (actionlint)
-        run: |
-          curl -sSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
-          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
-          /tmp/actionlint -color
       - name: Test inventory cross-check (counted == executed)
         run: |
           counted=$(python3 tools/test_inventory.py | grep '^unit tests' | grep -oE '[0-9]+$')
           passed=$(python3 tools/run_tests.py | tail -n 1 | grep -oE '^[0-9]+')
           echo "inventory counted=$counted, runner executed=$passed"
           test "$counted" = "$passed"
+  lint:
+    # actionlint tarball is linux_amd64 — keep it on ubuntu-latest rather
+    # than running a Linux binary on the macOS matrix legs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Workflow lint (actionlint)
+        run: |
+          curl -sSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          /tmp/actionlint -color
