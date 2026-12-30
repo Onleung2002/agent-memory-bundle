@@ -132,8 +132,10 @@ from .attestation import (
 )
 from .bundle import (
     ERASURE_PRECONDITION_FIELDS,
+    LoadValidationError,
     _check_erasure_class_block,
     _nonempty_str,
+    apply_retention_window as _apply_retention_window,
     make_tombstone,
     retention_overdue,
     validate_bundle,
@@ -751,7 +753,7 @@ class L1DeletionService:
         return sorted({bid for bid, _p, _m in self._bundle_manifests()})
 
     # -- bundles ----------------------------------------------------------
-    def put_bundle(self, manifest, *, lock_timeout=DEFAULT_LOCK_TIMEOUT):
+    def put_bundle(self, manifest, *, base_time=None, lock_timeout=DEFAULT_LOCK_TIMEOUT):
         """Validate + atomically persist a manifest; returns its path.
 
         The whole read-check-write runs under the root advisory lock
@@ -780,12 +782,33 @@ class L1DeletionService:
         them. Audit §4 collision guard: a pre-existing file for this
         ``_safe_id`` belonging to a DIFFERENT bundle id is never
         overwritten silently.
+
+        ``base_time`` (optional injected RFC3339 instant, SPEC 3.1 point 2
+        build face): when given, an unfixed ``retention_window`` schedule
+        has its ``due_date`` computed from ``base_time`` and applied
+        (fixed-on-apply, along with a missing ``confirmation_due_date``)
+        before validation/persistence. When None, the manifest is stored
+        as declared (backward-compatible default).
         """
         with self._root_lock(lock_timeout):
-            return self._put_bundle_locked(manifest)
+            return self._put_bundle_locked(manifest, base_time=base_time)
 
-    def _put_bundle_locked(self, manifest):
+    def _put_bundle_locked(self, manifest, *, base_time=None):
         """Locked body of :meth:`put_bundle` (runs under the root lock)."""
+        if base_time is not None and isinstance(
+            manifest.get("retention_window"), dict
+        ):
+            try:
+                fixed_window, _ = _apply_retention_window(
+                    manifest["retention_window"], base_time=base_time
+                )
+            except LoadValidationError as err:
+                raise RetentionRejectedError(
+                    f"bundle {manifest.get('bundle', {}).get('id')!r}: "
+                    f"cannot fix retention_window on apply: {err}"
+                ) from err
+            manifest = dict(manifest)
+            manifest["retention_window"] = fixed_window
         validate_bundle(manifest)
         # Write boundary (SPEC 1.2, v0.1 audit §6 tightening, Isaac ruling
         # 2026-11-08): the resurrection backdoor is closed at INGEST, not
@@ -2201,19 +2224,27 @@ class L1DeletionService:
 
     # -- retention checkpoint + verification (SPEC 3.1) --------------------
 
-    def retention_checkpoint(self, *, now=None, lock_timeout=DEFAULT_LOCK_TIMEOUT):
+    def retention_checkpoint(self, *, now=None, base_time=None, lock_timeout=DEFAULT_LOCK_TIMEOUT):
         """Bundle build / checkpoint enforcement point (SPEC 3.1 point 2/4):
-        evaluate every bundle's retention_window against the injected
-        ``now`` and durably record overdue confirmations — set
-        ``overdue_since`` (the confirmation_due_date instant the schedule
-        went overdue) and append ``now`` to ``overdue_alerts``
-        (proactive + traceable). Idempotent: an already-recorded marker
-        is never duplicated. Manifests without a window, not-yet-due
-        schedules, active holds and retain_* dispositions are untouched.
-        The whole run holds the root advisory lock (audit §3).
+        recompute and apply an unfixed schedule's ``due_date`` /
+        ``confirmation_due_date`` first (fixed-on-apply: once applied,
+        ``due_date`` is fixed and ``schedule_digest`` is canonical SHA-256
+        of the fixed window — reported as ``schedule_digest`` on entries
+        whose schedule was fixed in this run; ``base_time`` defaults to
+        ``now``), then evaluate every bundle's fixed ``retention_window``
+        against the injected ``now`` and durably record overdue
+        confirmations — set ``overdue_since`` (the confirmation_due_date
+        instant the schedule went overdue) and append ``now`` to
+        ``overdue_alerts`` (proactive + traceable). Idempotent: an
+        already-recorded marker or applied due date is never duplicated or
+        rewritten. Manifests without a window, active holds and
+        not-yet-due schedules are otherwise untouched (due-date fixing
+        applies regardless of hold state). The whole run holds the root
+        advisory lock (audit §3).
         """
         with self._root_lock(lock_timeout):
             now = now or self._clock()
+            base_time = base_time if base_time is not None else now
             report = []
             for bundle_id, path, manifest in self._bundle_manifests():
                 window = manifest.get("retention_window")
@@ -2221,22 +2252,36 @@ class L1DeletionService:
                 if not isinstance(window, dict):
                     report.append(entry)
                     continue
-                overdue, confirmation_due = retention_overdue(window, now)
+                try:
+                    fixed_window, _ = _apply_retention_window(
+                        window, base_time=base_time
+                    )
+                except LoadValidationError as err:
+                    raise RetentionRejectedError(
+                        f"bundle {bundle_id!r}: cannot fix retention_window "
+                        f"at checkpoint: {err}"
+                    ) from err
+                fixed_applied = fixed_window != window
+                manifest["retention_window"] = fixed_window
+                overdue, confirmation_due = retention_overdue(fixed_window, now)
                 entry["overdue"] = overdue
+                changed = fixed_applied
                 if overdue:
-                    changed = False
-                    if not window.get("overdue_since"):
-                        window["overdue_since"] = confirmation_due
+                    if not fixed_window.get("overdue_since"):
+                        fixed_window["overdue_since"] = confirmation_due
                         changed = True
-                    alerts = list(window.get("overdue_alerts") or [])
+                    alerts = list(fixed_window.get("overdue_alerts") or [])
                     if now not in alerts:
                         alerts.append(now)
-                        window["overdue_alerts"] = alerts
+                        fixed_window["overdue_alerts"] = alerts
                         changed = True
-                    entry["overdue_since"] = window["overdue_since"]
-                    entry["overdue_alerts"] = list(window["overdue_alerts"])
-                    if changed:
-                        _atomic_write(path, canonical_bytes(manifest))
+                    entry["overdue_since"] = fixed_window["overdue_since"]
+                    entry["overdue_alerts"] = list(fixed_window["overdue_alerts"])
+                if changed:
+                    validate_bundle(manifest)
+                    _atomic_write(path, canonical_bytes(manifest))
+                if fixed_applied:
+                    entry["schedule_digest"] = canonical_sha256(fixed_window)
                 report.append(entry)
             return report
 

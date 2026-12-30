@@ -870,6 +870,39 @@ CASES = [
             "tests/test_rfc3339_parse.py::test_pad_removed_mutation_goes_red_kat",
         ],
     },
+    {
+        "name": "retention-apply-checkpoint-skip-fix",
+        # SPEC 3.1 point 2 apply leg: checkpoint must apply _apply_retention_window
+        # before overdue evaluation, not pass the unfixed window through.
+        "patches": [
+            (
+                "mbcp/deletion.py",
+                "                    fixed_window, _ = _apply_retention_window(\n"
+                "                        window, base_time=base_time\n"
+                "                    )\n",
+                "                    fixed_window, _ = dict(window), canonical_sha256(window)\n",
+            )
+        ],
+        "specs": [
+            "tests/test_retention_apply.py::test_checkpoint_overdue_uses_newly_applied_confirmation_due",
+            "tests/test_retention_apply.py::test_checkpoint_apply_fixes_due_and_binds_delete_receipt_digest",
+        ],
+    },
+    {
+        "name": "retention-apply-fixed-once-due-rewritten",
+        # Fixed-on-apply: an already-applied due_date must not be recomputed
+        # and overwritten by a later base_time.
+        "patches": [
+            (
+                "mbcp/bundle.py",
+                '    if fixed.get("deadline_type") == "relative_offset" and fixed.get("due_date") is None:\n',
+                '    if fixed.get("deadline_type") == "relative_offset":\n',
+            )
+        ],
+        "specs": [
+            "tests/test_retention_apply.py::test_fixed_once_is_never_rewritten_by_later_base_time",
+        ],
+    },
 ]
 
 

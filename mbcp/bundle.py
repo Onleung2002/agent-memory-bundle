@@ -1152,6 +1152,54 @@ def verify_retention_window(window, *, base_time=None, now=None):
     }
 
 
+def apply_retention_window(window, *, base_time):
+    """SPEC 3.1 point 2 / 1.3.1 fixed-on-apply face for one retention_window.
+
+    Computes and applies an unfixed ``relative_offset`` ``due_date`` from
+    ``base_time`` (an injected RFC3339 instant — never a wall-clock read)
+    and fills a missing ``confirmation_due_date`` from the (fixed)
+    ``due_date + confirmation_period``. Returns ``(fixed_copy,
+    schedule_digest)`` where ``schedule_digest`` is ``canonical_sha256``
+    of the fixed window — the value a receipt's ``schedule_digest`` pins.
+
+    Once ``due_date`` is set it is FIXED: a later apply with a different
+    ``base_time`` never rewrites an already-applied ``due_date`` (the
+    schedule is fixed-on-apply), so re-applying is idempotent and the
+    digest stays stable. The caller's dict is never mutated. Malformed
+    windows raise ``LoadValidationError``; an unparseable ``base_time``
+    on an unfixed relative schedule is surfaced typed as
+    ``LoadValidationError`` as well.
+    """
+    fixed = copy.deepcopy(window)
+    _check_retention_window(fixed)
+    if fixed.get("deadline_type") == "relative_offset" and fixed.get("due_date") is None:
+        try:
+            due = retention_due_date(fixed, base_time=base_time)
+        except ValueError as err:
+            raise LoadValidationError(
+                f"$.retention_window: cannot compute due_date from "
+                f"base_time: {err}"
+            ) from err
+        if due is not None:
+            fixed["due_date"] = due
+    due = fixed.get("due_date")
+    if due is not None and fixed.get("confirmation_period") is not None:
+        if fixed.get("confirmation_due_date") is None:
+            period = fixed["confirmation_period"]
+            try:
+                conf = _retention_offset(
+                    _parse_rfc3339(due), period["number"], period["unit"]
+                ).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            except (ValueError, KeyError, TypeError) as err:
+                raise LoadValidationError(
+                    f"$.retention_window.confirmation_due_date: cannot "
+                    f"compute from due_date + confirmation_period: {err}"
+                ) from err
+            fixed["confirmation_due_date"] = conf
+    _check_retention_window(fixed)
+    return fixed, canonical_sha256(fixed)
+
+
 def check_record_on_load(record, path="$.records[]"):
     """Structurally validate a record for load; raise LoadValidationError.
 
