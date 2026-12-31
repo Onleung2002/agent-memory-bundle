@@ -320,3 +320,11 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **m3（已修）**：歷史行日期偏移四行修正（見下）——日期欄定義 = commit date（歷史行記 commit 落地日），run date 喺行內文字另有記載。
 - **m4（KEEP 記錄）**：sweep run_guard 用 REPO_ROOT guard 模組檢 --root 樹（repo 內無影響）＋README `N passing` min_hits=0 全檔替換將來可能改寫歷史句——記錄在案，sweep 已擴至 G1；README 歷史句風險留待有實際第二句時收窄 regex。
 - **i3（順手修正）**：`tests/test_actors_block.py` A-F6 註釋「pending maintainer decision in R3-c」過時——SPEC 句已於 c0cda79 落地，註釋改「resolved by SPEC §1.2.11 clause (R3-c, c0cda79)」。
+
+
+## Entry-barrier 輪 P2 歸屬（2026-12-30，research B 21 條）
+
+- **Registry v0.2 — M7**：registry record 數字 regen（而家 224/19 vs badge 603；record 隨 v0.2 registry 流程一併重生）。
+- **Registry v0.2 — L7**：registry record「verifier-attested」頂加 framing 句——attestation 係 verification session，唔係第三方 accreditation（terminology law 同款）。
+- **G1 後 — L6**：docs/ 分 guides/ 與 history/ + SPEC 全文英譯（結構/翻譯工程）。
+- **BACKLOG — L4/L5 記錄**：SECURITY.md 威脅模型段英譯（較大工程，下輪）；README 第一屏英文 persona 段已落（本輪），中文段下沉保留。

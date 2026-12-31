@@ -1,5 +1,27 @@
 # MBCP SPEC — v0.1（草案，凍結前）
 
+## Abstract (English)
+
+Agent memory is spreading across files, bundles and derived artifacts.
+Two claims are hard to back up today: (1) **loading is deterministic** —
+the same inputs must produce the same result regardless of file order,
+duplicate copies or budget pressure; (2) **deletion actually reached
+everywhere** — a tombstone flag in one file proves nothing about copies
+in other bundles. Regulators and auditors ask for evidence you can
+replay, not intentions. MBCP is a neutral conformance profile layered on
+UMP (Universal Memory Protocol) that specifies what UMP leaves open:
+cross-bundle load policy and merge semantics (§1), provable deletion —
+tombstones, proof-of-reach propagation, erasure receipts (§1.2), and the
+test-suite contract itself (§2–§4). This document is the specification;
+the 603-case suite in `tests/` and `starter_kit/` is its executable
+form. Scope boundary: MBCP does not define a memory format, an agent
+runtime, or machine-unlearning behavior; it grades implementations
+against machine-checkable semantics. **SPEC body is bilingual; normative
+text cites section numbers** (e.g. "SPEC §1.2.11"), so English-reading
+implementers can work from the section-referenced pins and the English
+abstract without full translation. RFC 2119 keywords (MUST / MUST NOT /
+SHOULD) carry their usual force where capitalized in normative clauses.
+
 > 狀態：v0.1 凍結條件未達（見 GOVERNANCE.md）。本檔係 profile 規範嘅骨架；實作細節以 schemas/、tests/ 及 starter_kit/PROTOCOL.md 為準。
 
 > **v0.2 API amendment 1: dropped-ids channel (2026-11)** — `load()` 回傳形態改為 `LoadResult`（§3a）；bundle schema 零改動。SPEC 整體版本仍為 v0.1，正式 v0.2 等 spec consolidation（G1 前）。

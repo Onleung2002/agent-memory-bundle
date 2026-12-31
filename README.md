@@ -1,8 +1,18 @@
 # agent-memory-bundle — MBCP
 
-![mbcp suite](docs/conformance/badge.svg) — deterministic suite results: [docs/conformance/RESULTS.md](docs/conformance/RESULTS.md)（self-reported runs on the stated commit）
+> MBCP (Memory Bundle Conformance Profile) is an executable test suite that answers one question about an AI agent's memory: **does it do what it claims — especially when you delete something?** You get 603 machine-checkable cases and a four-function public API (`load`, `import_bundle`, `canonical_bytes`, `canonical_sha256`). Point it at your own implementation: either it reproduces the same deterministic results, or it fails and tells you which case failed. We don't ship a memory format and we don't ship an agent — we're the examiner. Honest status: v0.1 draft (not frozen), results are self-reported runs on a stated commit, no accreditation exists yet, and signed evidence arrives with L4. Zero dependencies: `python3 tools/run_scenarios.py`.
 
-> **English.** MBCP (Memory Bundle Conformance Profile) is a neutral, UMP-compatible conformance profile for agent memory: a machine-checkable spec, an executable test suite, and deletion-evidence tooling. We don't build memory formats or agent runtimes — we build the examiner.
+Three terms used everywhere below: a **record** is one memory item with a digest; a **bundle** is a versioned container of records (plus tombstones and receipts); a **tombstone** is the deletion marker that starts the provable-deletion chain.
+
+![mbcp suite](docs/conformance/badge.svg) — deterministic suite results: [docs/conformance/RESULTS.md](docs/conformance/RESULTS.md) (self-reported runs on the stated commit)
+
+## Use cases
+
+- **Compliance / DPO**: when a data subject invokes erasure (GDPR Art. 17), point the suite at your memory stores and get machine-checkable receipts that show the deletion signal reached every bundle — replayable evidence, not screenshots.
+- **Framework developers**: before you claim "our memory is portable", run the 603-case suite against your own implementation; the conformance failures tell you exactly which semantics you got wrong (load ordering, merge ties, budget pressure).
+- **Multi-agent middleware**: when memory moves between agents or vendors, MBCP grades whether loads stay deterministic under reordering and whether deletions propagate — the two failure modes that silently corrupt shared memory. Worked example: [docs/USE_CASE_EMPLOYMENT_TRANSITION.md](docs/USE_CASE_EMPLOYMENT_TRANSITION.md).
+
+> **English.** MBCP is a neutral, UMP-compatible conformance profile for agent memory: a machine-checkable spec, an executable test suite, and deletion-evidence tooling. We don't build memory formats or agent runtimes — we build the examiner.
 >
 > **Try it:** pure Python 3.11+ stdlib, zero dependencies:
 > ```bash
@@ -13,6 +23,13 @@
 
 > **MBCP = Memory Bundle Conformance Profile** — 一個 UMP-compatible 嘅中立 conformance profile + 可執行測試套件 + 刪除可證（GDPR Art.17）evidence tooling + importers。
 > 我哋唔造記憶格式，唔造 agent runtime——我哋做**考官**。
+
+## How MBCP differs
+
+- **vs PCP (Portable Context Protocol)**: PCP specifies a protocol between live servers; MBCP specifies bundle-level semantics and grades any implementation with a rerunnable suite. We read PCP's erasure requirements and cite them where they inform ours. (Second-hand summary — re-check the PCP spec text before quoting this comparison externally.)
+- **vs ACB / agmi**: report-format alignment only, not adoption — our L1–L4 deletion tiers are unrelated to any external conformance ladder using similar labels.
+- **vs writing your own unit tests**: our checks are pinned to SPEC clause ids, and `tools/prove_red.py` re-runs them against deliberately broken source (46 mutations, all must turn red) — a green suite that cannot fail proves nothing.
+- **vs a "tombstone flag"**: a flag proves a marker was written; MBCP's receipts prove reach (which bundles received the deletion signal) with an append-only journal and digest chain.
 
 ## 權威性聲明（"not a vendor format"）
 
@@ -27,8 +44,8 @@
 ```bash
 git clone https://github.com/Onleung2002/agent-memory-bundle.git
 cd agent-memory-bundle
-python3 tools/run_tests.py         # 563 unit tests
-python3 tools/run_scenarios.py     # 40 conformance scenarios
+python3 tools/run_tests.py         # 563 unit tests (~5 min on 4-core)
+python3 tools/run_scenarios.py     # 40 conformance scenarios (~15 s)
 ```
 
 - 讀 [SPEC.md](SPEC.md)——尤其 §1（語意裁決）、§3a（公開 API 契約：`load` / `import_bundle` / `canonical_bytes`）。
@@ -36,6 +53,8 @@ python3 tools/run_scenarios.py     # 40 conformance scenarios
 - 提交 implementation report 入 conformance registry；流程見 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 現狀（v0.1，未凍結）
+
+> **Status you can quote**: 603/603 passing, self-reported on the stated commit, rerunnable by anyone. **Zero independent external implementations have passed the full suite so far** — G1 (2027-01-31) targets two. Until then the spec stays v0.1 and unfrozen.
 
 - ✅ M1：bundle schema + canonical + deterministic load/merge
 - ✅ M2：ChatGPT/Hermes importers + L1 刪除服務（tombstone-first、crash recovery、truthful receipts）

@@ -1,5 +1,7 @@
 # Deterministic Suite Results
 
+> **TL;DR**: 603 cases (563 unit + 40 scenarios), verified on CPython 3.10/3.11/3.12/3.13, all green; 46/46 mutation probes red. History below.
+
 > **誠實條款。** 呢頁刊載嘅係 **self-reported runs of the deterministic suite on the stated commit**。唔涉及任何第三方獨立驗證——第三方 runner 同 attestation 屬後續 R1/R2 完整版工作，唔喺本頁範圍。本頁只係 **suite run results published**，唔構成亦唔暗示任何形式嘅認證、保證或防偽聲明。
 
 ## 本頁結果

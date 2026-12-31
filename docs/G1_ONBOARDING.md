@@ -23,14 +23,20 @@ selfcheck 嘅輸出（FRICTION_LOG f16 講嘅 roll-up 係另一條 command）。
 `EXPECTED_FAILURES.json` 係空模板（demo 冇申報任何 known-failure，
 `badge-eligible: no`）。真實實作者：喺 `EXPECTED_FAILURES.json` 申報自己
 嘅 known-fail 集合（P2 badge-eligible = 零未申報 fail）。呢步嘅作用係
-睇清楚 selfcheck 點報數，唔係「跑綠」。
+睇清楚 selfcheck 點報數，唔係「跑綠」。預期輸出尾三行：
+
+```
+self-check (with declared known-failures): 3 passed, 0 declared known-failures, 24 failed (27 scenarios)
+badge-eligible: no — declared known-failures or failures present; ...
+honesty: starter kit self-check is a self-declaration tool, not a conformance proof; ...
+```
 
 ## 3. 全套三命令（conformance 面）
 
 ```bash
-python3 tools/run_tests.py        # 563 unit tests
-python3 tools/run_scenarios.py    # 40 conformance scenarios
-python3 tools/prove_red.py        # 46 mutation cases, each must turn red
+python3 tools/run_tests.py        # 563 unit tests (~5 min on 4-core)
+python3 tools/run_scenarios.py    # 40 conformance scenarios (~15 s)
+python3 tools/prove_red.py        # 46 mutation cases, each must turn red (~25 s)
 ```
 
 對任何自稱 conforming 嘅 implementation：將 `mbcp/` 換成你嘅 adapter，
