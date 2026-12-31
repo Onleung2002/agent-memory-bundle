@@ -19,7 +19,12 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 import sweep_docs  # noqa: E402
 
-FILES = (sweep_docs.BADGE_PATH, sweep_docs.README_PATH, sweep_docs.RESULTS_PATH)
+FILES = (
+    sweep_docs.BADGE_PATH,
+    sweep_docs.README_PATH,
+    sweep_docs.RESULTS_PATH,
+    sweep_docs.G1_PATH,
+)
 
 
 def _fixture_tree():
@@ -41,6 +46,22 @@ def test_sweep_doctored_docs_become_guard_green():
     rc0, errs0 = sweep_docs.run_guard(tmp, unit, scenarios, test_files)
     assert rc0 == 0 and errs0 == [], errs0
 
+    # Audit M1/M3 (2026-12-30): ACB roll-up line and G1 comments are now in
+    # scope - doctoring them must also be fixed by the sweep.
+    results2 = tmp / sweep_docs.RESULTS_PATH
+    results2.write_text(
+        results2.read_text(encoding="utf-8").replace(
+            f"本頁現值：{unit} passed", f"本頁現值：{unit - 21} passed", 1
+        ),
+        encoding="utf-8",
+    )
+    g1 = tmp / sweep_docs.G1_PATH
+    g1.write_text(
+        g1.read_text(encoding="utf-8").replace(
+            f"# {unit} unit tests", f"# {unit - 10} unit tests", 1
+        ),
+        encoding="utf-8",
+    )
     badge = tmp / sweep_docs.BADGE_PATH
     badge.write_text(
         badge.read_text(encoding="utf-8").replace(

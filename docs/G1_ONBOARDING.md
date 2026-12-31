@@ -15,18 +15,22 @@ cd agent-memory-bundle
 python3 starter_kit/run_selfcheck.py --adapter starter_kit/adapter_demo.py
 ```
 
-Demo adapter 有 **一條 known-fail（誠實位）**：`L-02`（placeholder key 唔係真 L4
-ed25519 簽名，見 `starter_kit/FRICTION_LOG.md`）。預期輸出係
-`EXPECTED_FAILURES.json` 申報嘅 fail 集合——demo 自檢綠 = 知道自己 fail 咩。
-真實實作者：copy `starter_kit/EXPECTED_FAILURES.json` 申報格式，將自己的
-fail 集合申報（P2 badge-eligible = 零未申報 fail）。
+**如實預期：呢個 command 會 exit 0 但報 fail**——demo adapter 係 shape
+示範，27 條 kit scenarios 入面 **24 failed / 3 passed 係預期行為**（repo
+自己嘅 `test_sc_kit_21` 正係 pin「demo 必須誠實 exit 1」呢個事實）。輸出
+唔會見到 `L-02`——`L-02` 係 reference verifier（K3）嘅 check id，唔係
+selfcheck 嘅輸出（FRICTION_LOG f16 講嘅 roll-up 係另一條 command）。而家
+`EXPECTED_FAILURES.json` 係空模板（demo 冇申報任何 known-failure，
+`badge-eligible: no`）。真實實作者：喺 `EXPECTED_FAILURES.json` 申報自己
+嘅 known-fail 集合（P2 badge-eligible = 零未申報 fail）。呢步嘅作用係
+睇清楚 selfcheck 點報數，唔係「跑綠」。
 
 ## 3. 全套三命令（conformance 面）
 
 ```bash
-python3 tools/run_tests.py        # 553 unit tests
+python3 tools/run_tests.py        # 563 unit tests
 python3 tools/run_scenarios.py    # 40 conformance scenarios
-python3 tools/prove_red.py        # 44 mutation cases, each must turn red
+python3 tools/prove_red.py        # 46 mutation cases, each must turn red
 ```
 
 對任何自稱 conforming 嘅 implementation：將 `mbcp/` 換成你嘅 adapter，
@@ -34,8 +38,9 @@ python3 tools/prove_red.py        # 44 mutation cases, each must turn red
 
 ## 4. 報 run record
 
-照 `docs/conformance/RESULTS.md` §External reproductions 表格式（先例：
-[fg-tida-paris-2026 Issue #26](https://github.com/zhaoxinghua09-cell/fg-tida-paris-2026/issues/26)）：
+照 `docs/conformance/RESULTS.md` §External reproductions 表格式（歷史
+先例：fg-tida-paris-2026 Issue #26，2026-12-13——repo/account 已於
+2026-12-28 後不可用，格式先例以該表留存欄位為準）：
 
 - 環境列：OS/arch、Python 版本、clean clone commit SHA
 - 五命令清單：selfcheck + 三命令 + inventory（`python3 tools/test_inventory.py`），逐條 exit code

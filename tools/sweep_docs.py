@@ -35,6 +35,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 BADGE_PATH = "docs/conformance/badge.svg"
 README_PATH = "README.md"
 RESULTS_PATH = "docs/conformance/RESULTS.md"
+G1_PATH = "docs/G1_ONBOARDING.md"
 CURRENT_HEADING = "本頁結果"
 HISTORY_HEADING = "歷次公開結果"
 
@@ -155,7 +156,7 @@ def build_updates(root, unit, scenarios, test_files, pr_cases):
     root = pathlib.Path(root)
     total = unit + scenarios
     texts = {}
-    for rel in (BADGE_PATH, README_PATH, RESULTS_PATH):
+    for rel in (BADGE_PATH, README_PATH, RESULTS_PATH, G1_PATH):
         p = root / rel
         if not p.is_file():
             raise SweepError(f"missing doc file: {rel}")
@@ -254,6 +255,66 @@ def build_updates(root, unit, scenarios, test_files, pr_cases):
         min_hits=1,
     )
     texts[RESULTS_PATH] = head + tail
+
+    # RESULTS.md: ACB roll-up line ("本頁現值") — same-page second number
+    # block; audit M1 (2026-12-30) showed it was outside every previous
+    # scope. Every non-history section is in range (the roll-up line lives
+    # after the history heading).
+    res = texts[RESULTS_PATH]
+    h2, _ = _section_bounds(res, HISTORY_HEADING)
+    tail2 = res[h2:]
+    tail2 = _sub(
+        r"(本頁現值：)(\d+)(\s+passed\s*/\s*)(\d+)(\s+failed)",
+        tail2,
+        lambda m: f"{m.group(1)}{unit}{m.group(3)}0{m.group(5)}",
+        "RESULTS ACB roll-up unit row",
+        min_hits=1,
+    )
+    tail2 = _sub(
+        r"(本頁現值：\d+\s+passed\s*/\s*\d+\s+failed（)(\d+)(\s+個 test 檔）)",
+        tail2,
+        lambda m: f"{m.group(1)}{test_files}{m.group(3)}",
+        "RESULTS ACB roll-up test-file count",
+        min_hits=1,
+    )
+    tail2 = _sub(
+        r"(、)(\d+)(\s+passed\s*/\s*)(\d+)(\s+failed（\d+\s+個 YAML scenario 檔）)",
+        tail2,
+        lambda m: f"{m.group(1)}{scenarios}{m.group(3)}0{m.group(5)}",
+        "RESULTS ACB roll-up scenario row",
+        min_hits=1,
+    )
+    tail2 = _sub(
+        r"(合計 )(\d+)( deterministic cases)",
+        tail2,
+        lambda m: f"{m.group(1)}{total}{m.group(3)}",
+        "RESULTS ACB roll-up total",
+        min_hits=1,
+    )
+    texts[RESULTS_PATH] = res[:h2] + tail2
+
+    # docs/G1_ONBOARDING.md: three-command comments (audit M3)
+    texts[G1_PATH] = _sub(
+        r"(#\s*)(\d+)(\s+unit tests\b)",
+        texts[G1_PATH],
+        lambda m: f"{m.group(1)}{unit}{m.group(3)}",
+        "G1 unit test comment",
+        min_hits=1,
+    )
+    texts[G1_PATH] = _sub(
+        r"(#\s*)(\d+)(\s+conformance scenarios\b)",
+        texts[G1_PATH],
+        lambda m: f"{m.group(1)}{scenarios}{m.group(3)}",
+        "G1 scenario comment",
+        min_hits=1,
+    )
+    texts[G1_PATH] = _sub(
+        r"(\d+)(?=\s+mutation cases)",
+        texts[G1_PATH],
+        lambda m: str(pr_cases),
+        "G1 mutation case comment",
+        min_hits=1,
+    )
     return texts
 
 

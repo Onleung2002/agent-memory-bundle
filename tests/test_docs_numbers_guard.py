@@ -205,6 +205,51 @@ def check_docs(root, counts=None):
         "README prove_red case count", errors, min_hits=0,
     )
 
+    # ACB roll-up line ("本頁現值") in the Reporting-alignment section: the
+    # 2026-12-30 audit (M1) showed this second same-page number block was a
+    # guard blind spot. Every non-history section is in scope for it.
+    acb_lines = []
+    for title, lines in sections:
+        if title != HISTORY_HEADING:
+            acb_lines.extend(lines)
+    _check_pattern(
+        RESULTS_PATH, acb_lines,
+        r"本頁現值：(\d+)\s+passed\s*/\s*\d+\s+failed", unit,
+        "RESULTS ACB roll-up unit count", errors, min_hits=0,
+    )
+    _check_pattern(
+        RESULTS_PATH, acb_lines,
+        r"本頁現值：\d+\s+passed\s*/\s*\d+\s+failed（(\d+)\s+個 test 檔）", test_files,
+        "RESULTS ACB roll-up test-file count", errors, min_hits=0,
+    )
+    _check_pattern(
+        RESULTS_PATH, acb_lines,
+        r"(\d+)\s+passed\s*/\s*0\s+failed（\d+\s+個 YAML scenario 檔）", scenarios,
+        "RESULTS ACB roll-up scenario count", errors, min_hits=0,
+    )
+    _check_pattern(
+        RESULTS_PATH, acb_lines,
+        r"合計 (\d+) deterministic cases", total,
+        "RESULTS ACB roll-up total", errors, min_hits=0,
+    )
+
+    # docs/G1_ONBOARDING.md command comments (audit M3: this file had no
+    # guard coverage and drifted).
+    g1_rel = "docs/G1_ONBOARDING.md"
+    g1_lines = _numbered_lines(root / g1_rel)
+    _check_pattern(
+        g1_rel, g1_lines, r"#\s*(\d+)\s+unit tests\b", unit,
+        "G1 unit test count", errors, min_hits=0,
+    )
+    _check_pattern(
+        g1_rel, g1_lines, r"#\s*(\d+)\s+conformance scenarios\b", scenarios,
+        "G1 scenario count", errors, min_hits=0,
+    )
+    _check_pattern(
+        g1_rel, g1_lines, r"(\d+)\s+mutation cases", pr_cases,
+        "G1 prove_red case count", errors, min_hits=0,
+    )
+
     return errors
 
 

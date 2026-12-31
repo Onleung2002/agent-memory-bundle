@@ -310,3 +310,13 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **停手上報（2d orphan preconditions fail-closed 未改，撞現行 test）**：現行 `tests/test_erasure_class.py::test_orphan_preconditions_block_without_class_is_tolerated` 明確斷言 `make_tombstone(..., erasure_preconditions=...)` 無 `erasure_class` 時**容忍**並保留 block（`_check_erasure_class_block` docstring 亦明寫 orphan 留 untouched）。觸發 brief「現行 test/fixture 撞舊容忍行為 → BACKLOG 記錄、唔准靜默改 fixture」＋「依賴容忍行為 → 停手上報」，故冇改 runtime、冇改該 test。補充定位：orphan 分支實際喺 `mbcp/bundle.py::_check_erasure_class_block`（build/load/receipt verify/pack intake 共用），唔係 brief 所指 `mbcp/deletion.py`；schema 層 orphan 亦合法（brief 禁 schema 改動）。待 Isaac 批：①撤改上述 tolerance pin 為 typed-reject pin；②改動面擴至 `mbcp/bundle.py`（及確認 load path 是否一齊拒收），先行得通。
 - **A-F6 餘位**：結項 2026-12-29（R3-c SPEC §1.2.11 句已落地，code 照現狀）。
 - **Q2 kit 形狀（結項註明 2026-12-29，零 code 改動）**：照 R1 Q1 裁決摘要（2026-11-23「R1 starter kit RFC」節：Q1 全包 (a)–(d)、(a) 縮細做形狀示範；Q2 `starter_kit/` 獨立目錄 + 零-mbcp import CI pin（fire-check）+ worker 盲寫紀律三層全批）結項，形狀示範同獨立目錄紀律已於 K1–K3 落地並在案。
+
+
+## Audit 輪（2026-12-30，deleg_f3be4756 五 MAJOR 修復 + MINOR 記錄）
+
+- **MAJOR 修復記錄**：M1 ACB「本頁現值」443→563/40/603（guard+sweep 擴面，ACB roll-up 四 pattern + G1 三 command comment 納入；doctored ACB/G1 驗證 guard 紅——M1 盲區封死）；M2 provenance 重跑 suite 記實際 HEAD（見 RESULTS 本頁結果行）；M3 G1 §2 如實重寫（selfcheck 預期：exit 0 報 24 failed/3 passed 係預期、L-02 唔喺 selfcheck 輸出、EXPECTED_FAILURES 空模板）+ 數字納 guard/sweep；M4 SPEC PAMF1 改「MBCP 原創 normative 句 informed by PAMF LinkedIn 原句（逐字列出）」、PAMF6 attribution 改 Zhao list 0066、SECURITY §9 改自己語句 + 兩條逐字原句標 informed by；M5 External reproductions 兩行重錨（Issue #26 標「repo/account unavailable since 2026-12-28、archived receipt retained」+ W3C 0024/0025 交叉；Zhao 行標「source email not located in public archive; claim retained per maintainer record」+ a7110bb/inventory 406/30 可獨立核實）。
+- **m1（KEEP 記錄）**：最低版本三檔寫「3.11+」vs G1「3.10+」vs CI matrix 3.10–3.13——3.10 實測全綠（audit 親跑），「3.11+」係過時保守。修復方向：下輪掂 README/CONTRIBUTING 時統一寫 3.10+（CI matrix 係權威），唔開獨立 commit。
+- **m2（記錄）**：RESULTS §CI 綁定「同一個 suite」措辭 overclaim——CI guard job 冇 prove_red。修復方向：RESULTS 措辭改「test-count guard + schema + run_tests + run_scenarios（prove_red 由本地收口跑）」，下輪順手。
+- **m3（已修）**：歷史行日期偏移四行修正（見下）——日期欄定義 = commit date（歷史行記 commit 落地日），run date 喺行內文字另有記載。
+- **m4（KEEP 記錄）**：sweep run_guard 用 REPO_ROOT guard 模組檢 --root 樹（repo 內無影響）＋README `N passing` min_hits=0 全檔替換將來可能改寫歷史句——記錄在案，sweep 已擴至 G1；README 歷史句風險留待有實際第二句時收窄 regex。
+- **i3（順手修正）**：`tests/test_actors_block.py` A-F6 註釋「pending maintainer decision in R3-c」過時——SPEC 句已於 c0cda79 落地，註釋改「resolved by SPEC §1.2.11 clause (R3-c, c0cda79)」。
