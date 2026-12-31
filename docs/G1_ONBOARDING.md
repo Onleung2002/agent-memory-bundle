@@ -15,7 +15,7 @@ cd agent-memory-bundle
 python3 starter_kit/run_selfcheck.py --adapter starter_kit/adapter_demo.py
 ```
 
-**如實預期：呢個 command 會 exit 0 但報 fail**——demo adapter 係 shape
+**如實預期：呢個 command 會 exit 1**——24 failed / 3 passed 係預期（runner 對未申報 fail fail-closed：SPEC §3 expected-failures 規則）。demo adapter 係 shape
 示範，27 條 kit scenarios 入面 **24 failed / 3 passed 係預期行為**（repo
 自己嘅 `test_sc_kit_21` 正係 pin「demo 必須誠實 exit 1」呢個事實）。輸出
 唔會見到 `L-02`——`L-02` 係 reference verifier（K3）嘅 check id，唔係
