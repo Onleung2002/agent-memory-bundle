@@ -1,0 +1,18 @@
+External receipt excerpt — R-002 (collected 2026-12-30)
+Source: https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0041.html
+Post: "Re: Thank you — mutual runs improved our receiver adjudication; invitation to rerun"
+From: chung on leung <onleung2002@yahoo.com.hk> — Date: Fri, 11 Dec 2026 15:41:27 +0000 (UTC)
+Verbatim excerpt (evidences: independent re-run of the MBCP suite at a7110bb, 30/30 scenarios, exit 0):
+
+    For symmetry on the record: this suite's author re-ran OUR suite
+    (agent-memory-bundle @ a7110bb — 30/30 scenarios, exit 0). Two suites,
+    one shared discipline: fail-closed reception, mutation-to-red proof,
+    computed coverage over asserted coverage, and honest statements of what
+    a run does not prove.
+
+Notes: "this suite's author" in context = the author of the fg-tida-paris-2026
+suite (Xinghua Zhao), "OUR suite" = agent-memory-bundle. This is the
+maintainer's contemporaneous on-list record of the mutual run reported in
+RESULTS.md External reproductions row 1. The named commit a7110bb exists in
+this repository; tools/test_inventory.py at that commit reports
+406 unit / 30 scenario (independently re-checkable).

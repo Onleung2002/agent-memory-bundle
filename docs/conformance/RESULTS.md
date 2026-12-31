@@ -103,11 +103,11 @@ MBCP 同 ACB 係**兩個唔同 Community Group** 嘅項目：ACB 係 W3C Agent C
 
 ## External reproductions
 
-A reproduction establishes the values at the pinned commit on the recorded environment and nothing beyond it — no endorsement by either party, no claim about later commits.
+A reproduction establishes the values at the pinned commit Receipt excerpts for both rows are SHA-pinned in [receipts_manifest.md](receipts_manifest.md). on the recorded environment and nothing beyond it — no endorsement by either party, no claim about later commits.
 
 | runner | suite | commit pin | environment | result | source |
 |---|---|---|---|---|---|
-| Xinghua Zhao | MBCP conformance suite | `a7110bb` | fresh clone, linux-x86_64 | 30/30 scenarios, exit 0 | **source email not located in public archive; claim retained per maintainer record**（commit `a7110bb` 及 inventory 406 unit / 30 scenario 可獨立核實：checkout 該 commit 跑 `tools/test_inventory.py`） |
-| Chung On Leung, individual participant | fg-tida-paris-2026 | `492f004c2761d69a92e9375a8ebc0b0c9c9fea5e` | Linux x86_64 (isolated container, no network for the five offline commands), Python 3.13.5, clean clone | self-test 52/52; must_reject 5/5; prove_red 5/5; check_competitors 7 rows; facts consistent; all exit 0 | fg-tida-paris-2026 Issue #26（entry recorded by the maintainer 2026-12-13）。**repo/account unavailable since 2026-12-28（link 現 404）——archived receipt retained as historical record**；當時記錄經 W3C list archive 2026Dec/0024、0025 交叉可證曾存在 |
+| Xinghua Zhao | MBCP conformance suite | `a7110bb` | fresh clone, linux-x86_64 | 30/30 scenarios, exit 0 | **contemporaneous on-list record**: [W3C archive 2026Dec/0041](https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0041.html)（maintainer 2026-12-11 對 mutual run 嘅逐字記錄，excerpt SHA-pinned at [receipts_manifest.md R-002](receipts_manifest.md)）；commit `a7110bb` + inventory 406 unit / 30 scenario 可獨立核實（checkout 該 commit 跑 `tools/test_inventory.py`） |
+| Chung On Leung, individual participant | fg-tida-paris-2026 | `492f004c2761d69a92e9375a8ebc0b0c9c9fea5e` | Linux x86_64 (isolated container, no network for the five offline commands), Python 3.13.5, clean clone | self-test 52/52; must_reject 5/5; prove_red 5/5; check_competitors 7 rows; facts consistent; all exit 0 | fg-tida-paris-2026 Issue #26（entry recorded by the maintainer 2026-12-13）。**repo/account unavailable since 2026-12-28（link 現 404）——archived receipt retained as historical record**；當時存在經 [W3C archive 2026Dec/0024](https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0024.html)（Zhao 原文「Issue #26 … open standing request」逐字 excerpt SHA-pinned at [receipts_manifest.md R-001](receipts_manifest.md)）及 0025 交叉可證 |
 
 兩行對稱：reproduction 係 reproduction——兩個方向都只 pin 當時 commit 嘅可重現值，唔構成任何一方對另一方嘅认可、認證或背書，亦無任何 later-commit 主張。

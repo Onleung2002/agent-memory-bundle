@@ -1,0 +1,19 @@
+External receipt excerpt — R-001 (collected 2026-12-30)
+Source: https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0024.html
+Post: "Re: Use-case catalogue, working draft 2 - test report, artifacts, and the scenario we most want stress-tested"
+From: Xinghua Zhao <zhaoxinghua07@126.com> — Date: Wed, 09 Dec 2026 00:47:23 -0000
+Verbatim excerpt (evidences: fg-tida-paris-2026 repo existed 2026-12-09 with Issue #26 open as a standing request for an independent re-run; the maintainer's receipt recorded 2026-12-13 per RESULTS.md row 2):
+
+    4. Two gaps we are not going to hide
+
+    - No third-party re-run has happened. Issue #26 on the repository is an
+      open standing request for one independent re-run; it currently has no
+      takers, and no one has adopted the suite. Every number above is
+      self-run. If you or anyone in the group wants to be the first
+      outsider, that issue is the door.
+
+Notes: the fg-tida-paris-2026 repository and its Issue #26 were verified
+live at the time (also referenced by list post 2026Dec/0025); the repo and
+account became unavailable after 2026-12-28 (RESULTS row 2 carries that
+annotation). This excerpt is the archival evidence that the receipt's
+context was real when recorded.
