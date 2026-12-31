@@ -16,7 +16,7 @@ Three terms used everywhere below: a **record** is one memory item with a digest
 >
 > **Try it:** pure Python 3.11+ stdlib, zero dependencies:
 > ```bash
-> python3 tools/run_tests.py        # 563 unit tests
+> python3 tools/run_tests.py        # 564 unit tests
 > python3 tools/run_scenarios.py    # 40 conformance scenarios
 > ```
 > What makes it different: **provable deletion** (tombstone-first semantics, crash-safe receipts, cross-root propagation — GDPR Art.17-grade evidence, not a tombstone flag), **deterministic cross-bundle load** (budgeted, order-independent, digest-tie-broken), and a **suite that is itself the product** (rerunnable against any conforming implementation). Honest limits up front: artifacts are digest-chain-integrity only until L4 signing — see [SECURITY.md](SECURITY.md).
@@ -44,7 +44,7 @@ Three terms used everywhere below: a **record** is one memory item with a digest
 ```bash
 git clone https://github.com/Onleung2002/agent-memory-bundle.git
 cd agent-memory-bundle
-python3 tools/run_tests.py         # 563 unit tests (~5 min on 4-core)
+python3 tools/run_tests.py         # 564 unit tests (~5 min on 4-core)
 python3 tools/run_scenarios.py     # 40 conformance scenarios (~15 s)
 ```
 
@@ -54,7 +54,7 @@ python3 tools/run_scenarios.py     # 40 conformance scenarios (~15 s)
 
 ## 現狀（v0.1，未凍結）
 
-> **Status you can quote**: 603/603 passing, self-reported on the stated commit, rerunnable by anyone. **Zero independent external implementations have passed the full suite so far** — G1 (2027-01-31) targets two. Until then the spec stays v0.1 and unfrozen.
+> **Status you can quote**: 603/604 passing, self-reported on the stated commit, rerunnable by anyone. **Zero independent external implementations have passed the full suite so far** — G1 (2027-01-31) targets two. Until then the spec stays v0.1 and unfrozen.
 
 - ✅ M1：bundle schema + canonical + deterministic load/merge
 - ✅ M2：ChatGPT/Hermes importers + L1 刪除服務（tombstone-first、crash recovery、truthful receipts）

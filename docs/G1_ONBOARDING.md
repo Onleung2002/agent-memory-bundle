@@ -34,7 +34,7 @@ honesty: starter kit self-check is a self-declaration tool, not a conformance pr
 ## 3. 全套三命令（conformance 面）
 
 ```bash
-python3 tools/run_tests.py        # 563 unit tests (~5 min on 4-core)
+python3 tools/run_tests.py        # 564 unit tests (~5 min on 4-core)
 python3 tools/run_scenarios.py    # 40 conformance scenarios (~15 s)
 python3 tools/prove_red.py        # 46 mutation cases, each must turn red (~25 s)
 ```
