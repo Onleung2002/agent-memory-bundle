@@ -30,6 +30,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BADGE_PATH = "docs/conformance/badge.svg"
 README_PATH = "README.md"
+G1_PATH = "docs/G1_ONBOARDING.md"
 RESULTS_PATH = "docs/conformance/RESULTS.md"
 CURRENT_HEADING = "本頁結果"
 HISTORY_HEADING = "歷次公開結果"
@@ -260,7 +261,7 @@ def run_self_test():
     total = unit + scenarios
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for rel in (BADGE_PATH, README_PATH, RESULTS_PATH):
+        for rel in (BADGE_PATH, README_PATH, RESULTS_PATH, G1_PATH):
             dest = root / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO_ROOT / rel, dest)
