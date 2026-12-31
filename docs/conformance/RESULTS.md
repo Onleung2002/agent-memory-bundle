@@ -6,8 +6,8 @@
 
 | 項目 | 值 |
 |---|---|
-| Suite run 日期 | 2026-12-27 |
-| Code under test | `99616883e63024284dc48e403e2cd155d5f9f700`（R3-c kit 對照收斂 + 吸收節 + verifier findings 修復輪；吸收 schema micro-round 隨後 additive 落地） |
+| Suite run 日期 | 2026-12-30 |
+| Code under test | `bfa9e7cb01850be1de34064d2c1a52f9543408a8`（audit 修復輪後全套重跑；audit M2 更正——舊欄指 `9961688`/2026-12-27 但 563 數字喺該 commit 唔存在【audit 親測 544/40/584】，563 首現於 `b6c17c0`） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
 | Unit tests | **563 passed / 0 failed**（54 個 test 檔） |
 | Conformance scenarios | **40 passed / 0 failed**（40 個 YAML scenario 檔） |
