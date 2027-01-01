@@ -328,3 +328,18 @@ MBCP × Zhao crosswalk 自評（5 S / 6 NS / 4 NA，照 Zhao 五軸方法；SAIH
 - **Registry v0.2 — L7**：registry record「verifier-attested」頂加 framing 句——attestation 係 verification session，唔係第三方 accreditation（terminology law 同款）。
 - **G1 後 — L6**：docs/ 分 guides/ 與 history/ + SPEC 全文英譯（結構/翻譯工程）。
 - **BACKLOG — L4/L5 記錄**：SECURITY.md 威脅模型段英譯（較大工程，下輪）；README 第一屏英文 persona 段已落（本輪），中文段下沉保留。
+
+## Round C disposition（2026-12-31，vector metadata）
+
+- verdict 用三值 enum（refuse/allow/not_evaluable），唔照搬 W3C 討論嘅
+  receiver-adjudication 六值 priority vocabulary——MBCP vector 係 conformance
+  vector，唔係 receiver adjudication；schema 對照記錄在案，日後如 receiver
+  面需要六值，另開 registry 節評估。
+- meta 檢查只綁 curated conformance set（tests/scenarios）：negative fixtures
+  同 kit demo 目錄係對抗性/最小輸入，唔係 declared vector，唔要求 meta。
+- 40 條 vector 逐條 authored：22 refuse / 18 allow / 0 not_evaluable；
+  evidence_gap 填 3 條（load-05 scenario 鑑別力有限由 unit pin 補、
+  load-11/12 只覆蓋兩個 ordering、prp-05 刺激源喺 runner 側由
+  discriminating expect 欄位承擔）。
+- prove_red case 47 pin 寫法第一版直接 call helper → stayed green
+  （vacuous，R3-c probe 11 同族）；改釘 `_load_scenario` call site 後 47/47 紅。

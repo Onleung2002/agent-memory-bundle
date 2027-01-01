@@ -334,6 +334,32 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
 - Scenario runner（`tools/run_scenarios.py` 同任何第三方 runner）只可以用呢三個函數對 inputs 做裁決；expect 比對語意見上節。
 - **入場契約形態（R1 修訂）**：外部實作接入 runner 有兩種合法形態——(i) Python adapter module（暴露上列四個可呼叫，簽名照本節）為主契約；(ii) subprocess JSON protocol（stdin/stdout JSON request-response，語言中立）為正式 alternative。Protocol 嘅 JSON schema 由 starter kit（`starter_kit/PROTOCOL.md`，K1 round 交付）定義並 pin 入 `KIT_MANIFEST.json`；K1 落地前 (i) 為唯一已定義形態。REST wrapper v1 唔做（RFC R1 Q3-B 裁決）。
 
+### 3.2 Vector metadata（declared 五欄位 + pin revision；Round C，2026-12-31）
+
+Every curated conformance vector (`tests/scenarios/*.yaml`) MUST declare a
+top-level `meta` block with exactly these fields:
+
+- `for_check` — the SPEC clause or pinned ruling the vector grades;
+- `rule_expected_to_fail` — one sentence naming the rule that breaks if the
+  vector goes red;
+- `verdict` — one of `refuse` | `allow` | `not_evaluable`;
+- `cause` — one sentence justifying the verdict;
+- `evidence_gap` — `null`, or one sentence naming uncovered evidence surface;
+- `pin_revision` — a positive integer, bumped whenever a spec change
+  requires re-evaluation of the vector.
+
+`cause` and `verdict` are deliberately separate: NOT EVALUABLE is not
+REFUSE — missing evidence is never conflated with rejection semantics.
+`not_evaluable` is the exception, not the rule; the suite treats a growth
+of not-evaluable vectors as a honesty defect. The runner MUST fail loud
+(refuse to run the vector) when the block is missing, incomplete, or
+out of enum. Vocabulary informed by W3C list discussion on
+public-ai-agent-memory-interop (verdict/cause separation); MBCP uses a
+three-value verdict enum rather than a receiver-adjudication priority
+vocabulary — disposition recorded in docs/BACKLOG.md. The runner-side
+enforcement is pinned at the call site, not the helper
+(tests/test_vector_meta.py; prove_red case `vector-meta-check-disabled`).
+
 ## 4. Importers（分銷 wedge，唔算 conformance 證據）
 
 首三 target：ChatGPT export、Claude `/memories`、Letta `.af`。之後：Hermes profiles（內部工具）、Mem0 dump、純 Markdown/AGENTS.md 樹。

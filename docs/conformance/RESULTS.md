@@ -112,4 +112,16 @@ A reproduction establishes the values at the pinned commit Receipt excerpts for 
 | Xinghua Zhao | MBCP conformance suite | `a7110bb` | fresh clone, linux-x86_64 | 30/30 scenarios, exit 0 | **contemporaneous on-list record**: [W3C archive 2026Dec/0041](https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0041.html)（maintainer 2026-12-11 對 mutual run 嘅逐字記錄，excerpt SHA-pinned at [receipts_manifest.md R-002](receipts_manifest.md)）；commit `a7110bb` + inventory 406 unit / 30 scenario 可獨立核實（checkout 該 commit 跑 `tools/test_inventory.py`） |
 | Chung On Leung, individual participant | fg-tida-paris-2026 | `492f004c2761d69a92e9375a8ebc0b0c9c9fea5e` | Linux x86_64 (isolated container, no network for the five offline commands), Python 3.13.5, clean clone | self-test 52/52; must_reject 5/5; prove_red 5/5; check_competitors 7 rows; facts consistent; all exit 0 | fg-tida-paris-2026 Issue #26（entry recorded by the maintainer 2026-12-13）。**repo/account unavailable since 2026-12-28（link 現 404）——archived receipt retained as historical record**；當時存在經 [W3C archive 2026Dec/0024](https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0024.html)（Zhao 原文「Issue #26 … open standing request」逐字 excerpt SHA-pinned at [receipts_manifest.md R-001](receipts_manifest.md)）及 0025 交叉可證 |
 
-兩行對稱：reproduction 係 reproduction——兩個方向都只 pin 當時 commit 嘅可重現值，唔構成任何一方對另一方嘅认可、認證或背書，亦無任何 later-commit 主張。
+兩行對稱：reproduction 係 reproduction——兩個方向都只 pin 當時 commit 嘅可重現值，唔構成任何一方對另一方嘅认可、認證或背書，亦無任何 later-commit 主張。- **2026-12-31 — Round C: declared vector metadata（五欄位 + pin revision）**。40 條
+  conformance vector 逐條加 `meta`（for_check / rule_expected_to_fail /
+  verdict / cause / evidence_gap / pin_revision）；runner 對 curated set
+  fail-loud 檢查；verdict 三值（22 refuse / 18 allow / 0 not_evaluable），
+  唔照搬 W3C receiver-adjudication 六值（BACKLOG 記 disposition）。kit core
+  snapshot 更新 + KIT_MANIFEST 機器重生。prove_red case 47 首版直接 call
+  helper stayed green（vacuous，probe 11 同族），改釘 runner call site 後
+  47/47 紅。零行為變化：meta 加入前後 run_scenarios 輸出 byte-identical
+  （diff 級核實）。同輪併入：G1_ONBOARDING selfcheck 預期 exit code 勘誤
+  （第 4 次 claim-vs-diff 後）+ doc-consistency test（文件預期 對照 實跑，
+  文件都要 prove red）；CI docs-number guard 捉到一次漏 sweep（eaecbd7 push
+  後 guard 紅，21f2864 修正——guard 照設計運作）。
+
