@@ -51,6 +51,7 @@ python3 tools/prove_red.py         # 47 mutation cases, each must turn red
 | 2026-12-29 | fix310（`0f00fa7`）：CPython 3.10 RFC3339 fromisoformat bug——**由 cross-version round 捉到**（3.11/3.12/3.13 全綠、3.10 → 528 passed 20 failed）：`datetime.fromisoformat` 3.10 只收 3/6 位小數，regex `(\.\d+)?` 接受任意位數。修復：`mbcp/_schema.py::parse_rfc3339`（regex 先驗、<6 位 pad-to-6、>6 位整數算術轉微秒——唔用字串截斷，同 3.11+ truncation 語意一致，3.11+ 零變化），七個 fromisoformat call site 全部統一（schema validator/bundle ×3/canonical/propagation/tombstone）。矩陣 pin test（1–7 位 × Z/±hh:mm，3.10 都過）+ prove_red 43→44 cases（pad 拆走 spy pin 兩版本都紅）。**Verified on CPython 3.10.20**（553u+40sc=593 全綠、prove_red 44/44）+ 3.13.5。勘誤：`5ff65ef` commit message 聲稱 RESULTS history row 已寫入但實際 diff 冇——本行為真寫入補返（claim 唔算證據，diff 先算，erratum 記 BACKLOG/friction log） | 553 / 0 | 40 / 0 | 593 passing |
 | 2026-12-30 | sweep automation adopted, human-token-entry removed（教訓根源：R3-b1/R3-b2 兩次 sweep 人為數字錯，CI runs 50453736875 / 51349155195；`tools/sweep_docs.py` 前置全套真綠 → `test_inventory.py` + `prove_red.CASES` 生成數 → regex 只改數字 → docs guard 驗證） | 561 / 0 | 40 / 0 | 601 passing |
 | 2026-12-30 | opt2 跟進（`b6c17c0`/`82565b9`）：A-44 unit priority-sequence pin 落地（`tests/test_a44_unit_pin.py` 兩腿——queue order ≠ id order 故意分歧 + explicit anti-reading_b；maintainer 裁定無 A-50 子歧義，A-44 全條結項）+ Q2/orphan ruled KEEP（fail-closed 收緊越 schema 界，A-F6 教訓同理；code 零改動）+ BACKLOG erratum（82565b9 message 數字勘誤——「message 數字由 inventory copy-paste」程序補丁） | 563 / 0 | 40 / 0 | 603 passing |
+| 2027-01-01（04:11 UTC 收口） | **Round C**（`8c2e277`→`8ac5f31`）：declared vector metadata 五欄位 + pin revision——40 條 conformance vector 逐條加 `meta`（for_check / rule_expected_to_fail / verdict / cause / evidence_gap / pin_revision）；runner 對 curated set fail-loud 檢查；verdict 三值（22 refuse / 18 allow / 0 not_evaluable），唔照搬 W3C receiver-adjudication 六值（BACKLOG 記 disposition）；kit core snapshot 更新 + KIT_MANIFEST 機器重生；prove_red case 47 首版直接 call helper stayed green（vacuous，probe 11 同族），改釘 runner call site 後 47/47 紅；零行為變化（meta 前後 run_scenarios 輸出 byte-identical）。同輪併入：G1_ONBOARDING selfcheck 預期 exit code 勘誤（第 4 次 claim-vs-diff 後）+ doc-consistency test（文件預期對照實跑——文件都要 prove red）；CI docs-number guard 捉到一次漏 sweep（`eaecbd7` push 後 guard 紅、`21f2864` 修正——guard 照設計運作）。 |
 
 Mutation-red 證明（同日，self-reported at stated commit）：
 
@@ -105,23 +106,12 @@ MBCP 同 ACB 係**兩個唔同 Community Group** 嘅項目：ACB 係 W3C Agent C
 
 ## External reproductions
 
-A reproduction establishes the values at the pinned commit Receipt excerpts for both rows are SHA-pinned in [receipts_manifest.md](receipts_manifest.md). on the recorded environment and nothing beyond it — no endorsement by either party, no claim about later commits.
+A reproduction establishes the values at the pinned commit on the recorded environment and nothing beyond it — no endorsement by either party, no claim about further work. Receipt excerpts for both rows are SHA-pinned in [receipts_manifest.md](receipts_manifest.md).
 
 | runner | suite | commit pin | environment | result | source |
 |---|---|---|---|---|---|
 | Xinghua Zhao | MBCP conformance suite | `a7110bb` | fresh clone, linux-x86_64 | 30/30 scenarios, exit 0 | **contemporaneous on-list record**: [W3C archive 2026Dec/0041](https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0041.html)（maintainer 2026-12-11 對 mutual run 嘅逐字記錄，excerpt SHA-pinned at [receipts_manifest.md R-002](receipts_manifest.md)）；commit `a7110bb` + inventory 406 unit / 30 scenario 可獨立核實（checkout 該 commit 跑 `tools/test_inventory.py`） |
 | Chung On Leung, individual participant | fg-tida-paris-2026 | `492f004c2761d69a92e9375a8ebc0b0c9c9fea5e` | Linux x86_64 (isolated container, no network for the five offline commands), Python 3.13.5, clean clone | self-test 52/52; must_reject 5/5; prove_red 5/5; check_competitors 7 rows; facts consistent; all exit 0 | fg-tida-paris-2026 Issue #26（entry recorded by the maintainer 2026-12-13）。**repo/account unavailable since 2026-12-28（link 現 404）——archived receipt retained as historical record**；當時存在經 [W3C archive 2026Dec/0024](https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0024.html)（Zhao 原文「Issue #26 … open standing request」逐字 excerpt SHA-pinned at [receipts_manifest.md R-001](receipts_manifest.md)）及 0025 交叉可證 |
 
-兩行對稱：reproduction 係 reproduction——兩個方向都只 pin 當時 commit 嘅可重現值，唔構成任何一方對另一方嘅认可、認證或背書，亦無任何 later-commit 主張。- **2026-12-31 — Round C: declared vector metadata（五欄位 + pin revision）**。40 條
-  conformance vector 逐條加 `meta`（for_check / rule_expected_to_fail /
-  verdict / cause / evidence_gap / pin_revision）；runner 對 curated set
-  fail-loud 檢查；verdict 三值（22 refuse / 18 allow / 0 not_evaluable），
-  唔照搬 W3C receiver-adjudication 六值（BACKLOG 記 disposition）。kit core
-  snapshot 更新 + KIT_MANIFEST 機器重生。prove_red case 47 首版直接 call
-  helper stayed green（vacuous，probe 11 同族），改釘 runner call site 後
-  47/47 紅。零行為變化：meta 加入前後 run_scenarios 輸出 byte-identical
-  （diff 級核實）。同輪併入：G1_ONBOARDING selfcheck 預期 exit code 勘誤
-  （第 4 次 claim-vs-diff 後）+ doc-consistency test（文件預期 對照 實跑，
-  文件都要 prove red）；CI docs-number guard 捉到一次漏 sweep（eaecbd7 push
-  後 guard 紅，21f2864 修正——guard 照設計運作）。
+兩行對稱：reproduction 係 reproduction——兩個方向都只 pin 當時 commit 嘅可重現值，唔構成任何一方對另一方嘅认可、認證或背書，亦無任何 later-commit 主張。
 
