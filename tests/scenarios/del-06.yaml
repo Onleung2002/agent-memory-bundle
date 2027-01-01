@@ -55,5 +55,13 @@
       "reason",
       "derived_artifacts"
     ]
+  },
+  "meta": {
+    "for_check": "§1.2 tiebreak philosophy (content digest)",
+    "rule_expected_to_fail": "equal deleted_at resolves by greatest canonical SHA-256, independent of input order",
+    "verdict": "allow",
+    "cause": "deterministic resolution without input-order dependence",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

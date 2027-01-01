@@ -101,5 +101,13 @@
       "rec-dup": "from manifest one"
     },
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.1 A-35 duplicate tiebreak",
+    "rule_expected_to_fail": "duplicate bundle ids tiebreak by canonical content digest, independent of input order",
+    "verdict": "allow",
+    "cause": "content-derived ordering key; no input-order dependence",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

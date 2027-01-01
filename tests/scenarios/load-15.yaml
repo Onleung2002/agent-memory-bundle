@@ -17,5 +17,13 @@
   },
   "expect": {
     "error": "LoadValidationError"
+  },
+  "meta": {
+    "for_check": "§1.5 A-40 bundle.id hard",
+    "rule_expected_to_fail": "load path: manifest missing bundle.id is a LoadValidationError, not tolerated",
+    "verdict": "refuse",
+    "cause": "bundle.id is the identity anchor; it is hard-required even on the tolerant load path",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

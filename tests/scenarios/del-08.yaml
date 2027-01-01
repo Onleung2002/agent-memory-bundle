@@ -122,7 +122,9 @@
         "tombstones": []
       }
     ],
-    "new_artifacts": ["chunk:rec-002:0"]
+    "new_artifacts": [
+      "chunk:rec-002:0"
+    ]
   },
   "expect": {
     "receipt_ok": true,
@@ -133,5 +135,13 @@
     "names_first_removal": true,
     "journal_generations": 2,
     "receipt_files": 2
+  },
+  "meta": {
+    "for_check": "§1.2.6 multi-generation artifacts",
+    "rule_expected_to_fail": "two tombstone generations with different artifacts account the UNION, never a lossy overwrite",
+    "verdict": "allow",
+    "cause": "deletion evidence accumulates across generations",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

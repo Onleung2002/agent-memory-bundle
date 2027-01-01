@@ -83,5 +83,13 @@
       }
     },
     "load_warnings": 1
+  },
+  "meta": {
+    "for_check": "§1.3.1/§3.1 overdue",
+    "rule_expected_to_fail": "overdue confirmation records overdue_since + overdue_alerts; load() warns on overdue windows",
+    "verdict": "allow",
+    "cause": "overdue state is durably recorded and surfaced to loaders",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

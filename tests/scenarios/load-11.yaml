@@ -166,5 +166,13 @@
       "drp-c"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.1 dropped_ids determinism",
+    "rule_expected_to_fail": "dropped_ids is identical under both bundle orders (order one of two)",
+    "verdict": "allow",
+    "cause": "exclusion reporting is order-independent",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

@@ -97,5 +97,13 @@
       "rec-1402": "synthetic body load14 from manifest two"
     },
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.1 A-35 both-manifests",
+    "rule_expected_to_fail": "duplicate bundle.id: both manifests load; canonical SHA-256 is the ordering key only",
+    "verdict": "allow",
+    "cause": "no eviction of duplicate-id manifests",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

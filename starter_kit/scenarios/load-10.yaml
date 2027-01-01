@@ -91,5 +91,13 @@
     ],
     "dropped_ids": [],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.2 tombstoned ≠ dropped",
+    "rule_expected_to_fail": "tombstoned id is filtered: absent from records AND from dropped_ids",
+    "verdict": "allow",
+    "cause": "tombstoned is a deliberate category, distinct from dropped_ids",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

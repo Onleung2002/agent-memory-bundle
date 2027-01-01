@@ -110,5 +110,13 @@
       "reason",
       "derived_artifacts"
     ]
+  },
+  "meta": {
+    "for_check": "§1.2 import removal",
+    "rule_expected_to_fail": "import removes a store record targeted by an incoming tombstone; the tombstone itself is retained",
+    "verdict": "refuse",
+    "cause": "incoming deletion signal removes live data; the receipt of the deletion stays",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

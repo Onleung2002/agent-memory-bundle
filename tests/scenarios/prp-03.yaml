@@ -193,5 +193,13 @@
       "rec-002",
       "rec-003"
     ]
+  },
+  "meta": {
+    "for_check": "§1.2.7 fail-closed intake",
+    "rule_expected_to_fail": "no accept-list configured -> every pack is rejected",
+    "verdict": "refuse",
+    "cause": "unverified intake tier does not exist",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

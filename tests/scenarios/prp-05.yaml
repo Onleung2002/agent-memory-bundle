@@ -291,5 +291,13 @@
       "rec-002",
       "rec-003"
     ]
+  },
+  "meta": {
+    "for_check": "§3a A-44 queue≠id order (R3-c)",
+    "rule_expected_to_fail": "a re-signed pack with reversed tombstone queue order applies identically",
+    "verdict": "allow",
+    "cause": "apply is order-insensitive; re-sign + reversal produces the same destination state",
+    "evidence_gap": "stimulus source is runner-side (resign_reversed); discriminating expect field pins output dependence on the stimulus",
+    "pin_revision": 1
   }
 }

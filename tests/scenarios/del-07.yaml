@@ -130,5 +130,13 @@
     "tail_ok": true,
     "old_receipt_ok": false,
     "final_receipt_count": 2
+  },
+  "meta": {
+    "for_check": "§1.2.6 receipt supersession",
+    "rule_expected_to_fail": "recovery growth heals by re-issue (supersede), never by rewriting history",
+    "verdict": "allow",
+    "cause": "append-only receipt chain; supersession replaces, never mutates",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

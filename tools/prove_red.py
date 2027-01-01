@@ -358,6 +358,25 @@ CASES = [
         ],
     },
     {
+        "name": "vector-meta-check-disabled",
+        # Round C: every curated conformance vector must carry the
+        # declared metadata block; a runner that skips the meta check
+        # lets an undeclared vector into the suite (must be RED).
+        "patches": [
+            (
+                "tools/run_scenarios.py",
+                "    if require_meta:\n"
+                "        _check_vector_meta(path, scenario)\n",
+                "    if False:\n"
+                "        _check_vector_meta(path, scenario)\n",
+            )
+        ],
+        "specs": [
+            "tests/test_vector_meta.py::test_runner_fails_loud_without_meta",
+            "tests/test_vector_meta.py::test_all_vectors_carry_complete_meta",
+        ],
+    },
+    {
         "name": "scenario-level-defaults-to-core",
         # Every scenario must DECLARE its level; a missing level is a
         # contract error, not a default.

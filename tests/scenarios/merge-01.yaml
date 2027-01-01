@@ -95,5 +95,13 @@
       "dup": "from b"
     },
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.1 A-33 mixed merge modes",
+    "rule_expected_to_fail": "error_on_conflict dominates; all-last wins last; every other group resolves by greatest canonical SHA-256",
+    "verdict": "refuse",
+    "cause": "conflict declaration is honored; mixed groups fall to the deterministic digest tiebreak",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

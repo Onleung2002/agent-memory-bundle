@@ -3,7 +3,7 @@
   "spec_version": "0.1",
   "level": "core",
   "title": "import write boundary: a stale copy of a store-tombstoned id is rejected with a typed error",
-  "comment": "SPEC 1.2 write boundary (audit \u00a76, M4 round C1): import_bundle refuses ANY incoming copy of an id the store journal has tombstoned - id-level, regardless of digest - with TombstonedIdRejectedError naming the id. UPDATED semantics: the old behavior silently filtered the copy; rejection closes the resurrection backdoor at ingest. (The control - a different incoming id is accepted - is pinned by unit tests.)",
+  "comment": "SPEC 1.2 write boundary (audit §6, M4 round C1): import_bundle refuses ANY incoming copy of an id the store journal has tombstoned - id-level, regardless of digest - with TombstonedIdRejectedError naming the id. UPDATED semantics: the old behavior silently filtered the copy; rejection closes the resurrection backdoor at ingest. (The control - a different incoming id is accepted - is pinned by unit tests.)",
   "op": "import",
   "input": {
     "store": {
@@ -90,5 +90,13 @@
   },
   "expect": {
     "error": "TombstonedIdRejectedError"
+  },
+  "meta": {
+    "for_check": "§1.2 write boundary (v0.1 audit §6)",
+    "rule_expected_to_fail": "a stale copy of a store-tombstoned id is rejected with a typed error on import",
+    "verdict": "refuse",
+    "cause": "the resurrection backdoor is closed at ingest, fail-closed",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

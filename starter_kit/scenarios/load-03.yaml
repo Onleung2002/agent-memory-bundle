@@ -59,5 +59,13 @@
     "digests": {
       "rec-canto": "c3d940b8bf7ed9ba49f8db3b49efab3cc7be1f894167e5d01816121ddeb235f9"
     }
+  },
+  "meta": {
+    "for_check": "§1.4 canonical UTF-8",
+    "rule_expected_to_fail": "non-ASCII (Cantonese) body loads; digest is sha256 over raw-UTF8 canonical bytes",
+    "verdict": "allow",
+    "cause": "canonical form is raw UTF-8, never escaped",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

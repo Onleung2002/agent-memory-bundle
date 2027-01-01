@@ -89,5 +89,13 @@
     "truncated": [
       "rec-a"
     ]
+  },
+  "meta": {
+    "for_check": "§1.1 budget consumption order",
+    "rule_expected_to_fail": "truncate_last consumes the whole remaining class budget; the record after a truncated one is also cut",
+    "verdict": "refuse",
+    "cause": "budget pressure applies down the queue, not only to the first overflow",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

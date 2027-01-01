@@ -89,5 +89,13 @@
     "truncated": [
       "r2"
     ]
+  },
+  "meta": {
+    "for_check": "§1.6 truncation",
+    "rule_expected_to_fail": "truncate_last re-digests the truncated body and marks integrity.truncated",
+    "verdict": "allow",
+    "cause": "truncation is honest: recomputed digest + explicit marker",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

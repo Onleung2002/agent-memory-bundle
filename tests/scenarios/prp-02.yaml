@@ -162,5 +162,13 @@
       "rec-001",
       "rec-002"
     ]
+  },
+  "meta": {
+    "for_check": "§1.2.7 L4 signature",
+    "rule_expected_to_fail": "a pack with a tampered tombstone is rejected at the L4 signature check",
+    "verdict": "refuse",
+    "cause": "ed25519 envelope signature fails closed on any content change",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

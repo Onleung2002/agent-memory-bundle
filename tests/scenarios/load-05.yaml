@@ -196,5 +196,13 @@
       "rec-y": "f5f0595d51e598f6e591d7844b280644e3dd89e77a2e81adbb328ed60624ec5c",
       "rec-z": "19947a5cd1858159837f2d5d5d83a46ae471652bef97b587dbade998881e3109"
     }
+  },
+  "meta": {
+    "for_check": "§3a/§1.1 A-44 reading_a (unit pin 2026-12-30)",
+    "rule_expected_to_fail": "lifecycle=deleted is id-wide: an active copy of the id in another bundle is also suppressed",
+    "verdict": "refuse",
+    "cause": "deletion semantics attach to the id, not to one copy",
+    "evidence_gap": "scenario-level surviving-id order coincides with id order (discriminating power limited); unit priority-sequence pin in tests/test_a44_unit_pin.py covers",
+    "pin_revision": 1
   }
 }

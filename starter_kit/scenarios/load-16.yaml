@@ -55,5 +55,13 @@
       "rec-1601": "synthetic body load16 survivor"
     },
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.5 A-40 tolerance",
+    "rule_expected_to_fail": "load path tolerates a missing mbcp_version key",
+    "verdict": "allow",
+    "cause": "declared tolerance (A-40 PINNED): only bundle.id is hard on the load path",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

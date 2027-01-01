@@ -83,5 +83,13 @@
       "rec-text"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.6 body type",
+    "rule_expected_to_fail": "a record with a non-string body is dropped silently on load; remaining records load",
+    "verdict": "refuse",
+    "cause": "type-invalid body is dropped without poisoning the rest of the load",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

@@ -102,5 +102,13 @@
     "digests": {
       "@inventory": "8044dea4f6da6fc4535ade960cde9bbbf4edcd904a799a63901811f3a859e5b1"
     }
+  },
+  "meta": {
+    "for_check": "§1.2.6 inventory binding",
+    "rule_expected_to_fail": "receipt inventory binds the deletion-time store set; check_inventory flags later divergence",
+    "verdict": "refuse",
+    "cause": "divergence from the pinned inventory is surfaced, never normalized away",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

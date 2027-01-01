@@ -53,5 +53,13 @@
       "reason",
       "derived_artifacts"
     ]
+  },
+  "meta": {
+    "for_check": "§1.2 tombstone dedupe (A-49 lineage)",
+    "rule_expected_to_fail": "import dedupes tombstones by target_id: latest deleted_at wins, derived_artifacts keep the sorted UNION",
+    "verdict": "allow",
+    "cause": "evidence must not shrink through merge; L3 evidence union is preserved",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

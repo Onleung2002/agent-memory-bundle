@@ -128,5 +128,13 @@
       "rec-w13"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.1 A-34 class budget winners-only",
+    "rule_expected_to_fail": "class budget counts merge winners only: digest-failed copy and merge loser declaring max_chars do not participate",
+    "verdict": "refuse",
+    "cause": "pre-merge copies cannot shrink the effective budget",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

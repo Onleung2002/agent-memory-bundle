@@ -68,5 +68,13 @@
       "P6": "no-anchor-attached",
       "P7": "restore-replay-not-performed"
     }
+  },
+  "meta": {
+    "for_check": "§1.2.11 A-45 five-state",
+    "rule_expected_to_fail": "plain L1 receipt passes P1-P4; P5/P6/P7 reported not-exercised with cause",
+    "verdict": "allow",
+    "cause": "honest defaults: unexercised properties are declared, never silently passed",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

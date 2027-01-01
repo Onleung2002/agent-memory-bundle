@@ -3,7 +3,7 @@
   "spec_version": "0.1",
   "level": "core",
   "title": "duplicate tiebreak: attacker-chosen bundle names cannot make the stale copy win",
-  "comment": "SPEC 1.2 duplicate tiebreak (audit \u00a79, M4 round C1): two active copies of one id, both declaring the default append_first_wins, stale copy in 'aaa-stale' and fresh in 'zzz-fresh'. Bundle-id first-wins would let the attacker's NAME choice make the stale copy win; the tightened semantics pick the copy with the GREATEST canonical SHA-256 of the record - here the fresh copy - independent of bundle ids. Both input orders byte-identical are pinned by unit tests.",
+  "comment": "SPEC 1.2 duplicate tiebreak (audit §9, M4 round C1): two active copies of one id, both declaring the default append_first_wins, stale copy in 'aaa-stale' and fresh in 'zzz-fresh'. Bundle-id first-wins would let the attacker's NAME choice make the stale copy win; the tightened semantics pick the copy with the GREATEST canonical SHA-256 of the record - here the fresh copy - independent of bundle ids. Both input orders byte-identical are pinned by unit tests.",
   "op": "load",
   "input": {
     "bundles": [
@@ -95,5 +95,13 @@
       "rec-dup": "fresh legitimate copy"
     },
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.5 attacker-chosen names",
+    "rule_expected_to_fail": "attacker-chosen bundle names cannot make the stale copy win the duplicate tiebreak",
+    "verdict": "refuse",
+    "cause": "tiebreak is content-based; names carry no ordering power",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

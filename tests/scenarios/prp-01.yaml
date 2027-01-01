@@ -191,5 +191,13 @@
       "rec-003"
     ],
     "journal_status": "acked"
+  },
+  "meta": {
+    "for_check": "§1.2 propagation resurrection",
+    "rule_expected_to_fail": "a deleted id cannot resurrect in the destination root",
+    "verdict": "refuse",
+    "cause": "post-import resurrection via incoming packs is closed",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

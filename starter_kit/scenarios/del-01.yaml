@@ -57,5 +57,13 @@
   "expect": {
     "record_ids": [],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.2 tombstone-first",
+    "rule_expected_to_fail": "same-bundle tombstone suppresses its target record on load",
+    "verdict": "refuse",
+    "cause": "tombstone is the deletion signal; the targeted record is filtered, not loaded",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

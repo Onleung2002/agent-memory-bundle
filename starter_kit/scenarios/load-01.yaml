@@ -82,5 +82,13 @@
       "small"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.1 class budget",
+    "rule_expected_to_fail": "max_chars is the CLASS budget: a big per-record max_chars cannot launder a 5000-char body past the class budget",
+    "verdict": "refuse",
+    "cause": "budget laundering via per-record declaration is closed",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

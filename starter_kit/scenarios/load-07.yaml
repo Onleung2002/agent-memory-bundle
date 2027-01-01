@@ -86,5 +86,13 @@
       "rec-bad"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.6 dropped_ids channel",
+    "rule_expected_to_fail": "a digest-failed record is reported in dropped_ids, not silently discarded",
+    "verdict": "allow",
+    "cause": "every exclusion is observable in the LoadResult",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

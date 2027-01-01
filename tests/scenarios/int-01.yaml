@@ -82,5 +82,13 @@
       "rec-good"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.6 integrity digest",
+    "rule_expected_to_fail": "a record whose integrity digest does not match its body is dropped on load",
+    "verdict": "refuse",
+    "cause": "digest mismatch means untrusted content; dropped, not loaded",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

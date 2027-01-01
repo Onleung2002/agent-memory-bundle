@@ -98,5 +98,13 @@
       "rec-dup"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.1 merge + reporting",
+    "rule_expected_to_fail": "same id on both sides: merge winner loads AND digest-failed copy is reported",
+    "verdict": "allow",
+    "cause": "merge resolution and integrity reporting are independent duties",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

@@ -97,5 +97,13 @@
       "rec-y"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.2 cross-bundle deletion signal",
+    "rule_expected_to_fail": "a tombstone in bundle B suppresses a stale copy of the same id in bundle A",
+    "verdict": "refuse",
+    "cause": "deletion is id-wide across bundles, not per-file",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

@@ -82,5 +82,13 @@
       "rec-live"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.2 lifecycle=deleted",
+    "rule_expected_to_fail": "records with lifecycle=deleted never load",
+    "verdict": "refuse",
+    "cause": "deleted lifecycle is an unconditional suppression on load",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

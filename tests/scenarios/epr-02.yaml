@@ -163,5 +163,13 @@
       "evidence_grade": "declared",
       "verified": false
     }
+  },
+  "meta": {
+    "for_check": "§1.2.11 journal_pos replay (B5, R3-b3)",
+    "rule_expected_to_fail": "journal rollback (dropped middle line) marks P2 void, never pass",
+    "verdict": "refuse",
+    "cause": "replay discontinuity voids the property: partial instrumentation is fail-closed",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

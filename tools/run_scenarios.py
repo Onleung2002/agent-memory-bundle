@@ -279,8 +279,60 @@ def _load_harness_api():
     return api
 
 
-def _load_scenario(path):
+_META_FIELDS = ("for_check", "rule_expected_to_fail", "verdict", "cause", "evidence_gap", "pin_revision")
+_META_VERDICTS = ("refuse", "allow", "not_evaluable")
+
+
+def _check_vector_meta(path, scenario):
+    """Declared vector metadata (Round C, 2026-12-31): every scenario
+    carries the five declared fields plus a pin revision. Missing or
+    malformed metadata fails loud - a vector without a declared rule
+    and cause is not a conformance vector. cause and verdict are
+    deliberately separate (NOT EVALUABLE is not REFUSE); pin_revision
+    forces re-declaration after spec changes instead of silently
+    inheriting a stale verdict. Vocabulary informed by W3C list
+    discussion (public-ai-agent-memory-interop); MBCP uses a
+    three-value verdict enum, not the receiver-adjudication priority
+    vocabulary (disposition recorded in docs/BACKLOG.md)."""
+    meta = scenario.get("meta")
+    if not isinstance(meta, dict):
+        raise ContractError(
+            f"{path.name}: missing vector metadata block 'meta' "
+            "(Round C: every vector declares for_check/"
+            "rule_expected_to_fail/verdict/cause/evidence_gap + "
+            "pin_revision)"
+        )
+    for field in _META_FIELDS:
+        if field not in meta:
+            raise ContractError(
+                f"{path.name}: vector metadata missing field {field!r}"
+            )
+    if meta["verdict"] not in _META_VERDICTS:
+        raise ContractError(
+            f"{path.name}: verdict {meta['verdict']!r} not in "
+            f"{_META_VERDICTS}"
+        )
+    if not isinstance(meta["pin_revision"], int) or meta["pin_revision"] < 1:
+        raise ContractError(
+            f"{path.name}: pin_revision must be a positive integer"
+        )
+    if meta["evidence_gap"] is not None and not isinstance(meta["evidence_gap"], str):
+        raise ContractError(
+            f"{path.name}: evidence_gap must be null or a string"
+        )
+
+
+def _load_scenario(path, require_meta=None):
     scenario = json.loads(path.read_text(encoding="utf-8"))
+    if require_meta is None:
+        # Declared vector metadata is a duty of the curated conformance
+        # vector set (tests/scenarios), not of every directory pointed
+        # at this runner: negative fixtures (adversarial minimal
+        # inputs) and kit demo dirs deliberately carry no meta block
+        # (Round C disposition, 2026-12-31).
+        require_meta = path.resolve().parent == SCENARIO_DIR.resolve()
+    if require_meta:
+        _check_vector_meta(path, scenario)
     level = scenario.get("level")
     if level not in ("core", "harness"):
         raise ContractError(

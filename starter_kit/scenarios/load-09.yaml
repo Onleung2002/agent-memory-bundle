@@ -98,5 +98,13 @@
       "rec-x"
     ],
     "digests_valid": true
+  },
+  "meta": {
+    "for_check": "§1.2 signal authenticity",
+    "rule_expected_to_fail": "a digest-failed lifecycle=deleted copy produces no deletion signal and is reported",
+    "verdict": "refuse",
+    "cause": "an integrity-failed tombstone must not exercise deletion power",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }

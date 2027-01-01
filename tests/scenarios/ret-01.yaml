@@ -46,5 +46,13 @@
         "overdue": false
       }
     }
+  },
+  "meta": {
+    "for_check": "§3.1 retention recompute",
+    "rule_expected_to_fail": "verifier recomputes due_date from trigger + duration (grade recomputed)",
+    "verdict": "allow",
+    "cause": "declared schedules are re-derived, not trusted as assertions",
+    "evidence_gap": null,
+    "pin_revision": 1
   }
 }
