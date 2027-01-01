@@ -58,22 +58,33 @@ def test_pin_revision_is_positive_on_every_vector():
 
 
 def test_runner_fails_loud_without_meta():
+    # Pin the RUNNER call site, not the helper: the enforcement branch
+    # lives in _load_scenario (require_meta=True). Calling
+    # _check_vector_meta directly would keep passing even if the
+    # runner stopped invoking the check - the exact vacuous-protection
+    # shape caught by R3-c probe 11 (protect the output's dependence
+    # on the stimulus, not the helper's existence).
+    import tempfile
     p = SCENARIOS / "load-16.yaml"
     scenario = json.loads(p.read_text(encoding="utf-8"))
     stripped = copy.deepcopy(scenario)
     del stripped["meta"]
-    try:
-        rs._check_vector_meta(p, stripped)
-    except rs.ContractError:
-        pass
-    else:
-        raise AssertionError("runner accepted a vector without declared metadata")
-    # also: malformed verdict
-    bad = copy.deepcopy(scenario)
-    bad["meta"]["verdict"] = "priority_1_maybe"
-    try:
-        rs._check_vector_meta(p, bad)
-    except rs.ContractError:
-        pass
-    else:
-        raise AssertionError("runner accepted an out-of-enum verdict")
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = Path(tmp) / "load-16.yaml"
+        probe.write_text(json.dumps(stripped), encoding="utf-8")
+        try:
+            rs._load_scenario(probe, require_meta=True)
+        except rs.ContractError:
+            pass
+        else:
+            raise AssertionError("runner accepted a vector without declared metadata")
+        # also: malformed verdict through the same runner path
+        bad = copy.deepcopy(scenario)
+        bad["meta"]["verdict"] = "priority_1_maybe"
+        probe.write_text(json.dumps(bad), encoding="utf-8")
+        try:
+            rs._load_scenario(probe, require_meta=True)
+        except rs.ContractError:
+            pass
+        else:
+            raise AssertionError("runner accepted an out-of-enum verdict")
