@@ -80,6 +80,29 @@ def test_sc_pr_01_clean_tree_full_run_all_red_receipt_matches_case_table():
         "receipt commit does not match HEAD — the receipt must name the "
         "tree it actually ran against"
     )
+    # Declared field pair (on-list promise 2027-01-02, Re: Use-case
+    # catalogue working draft 2): every case emits a per-case receipt
+    # line rule_removed=<name> case_must_go_red=<specs> — the
+    # rule->case binding must match the CASES table exactly (pin the
+    # change; a receipt that names rules it does not remove, or cases
+    # that would not go red, is a false receipt).
+    emitted = {}
+    for line in proc.stdout.splitlines():
+        m2 = re.fullmatch(
+            r"rule_removed=(\S+) case_must_go_red=(\S.*)", line.strip()
+        )
+        if m2:
+            emitted[m2.group(1)] = m2.group(2)
+    assert set(emitted) == {c["name"] for c in tool.CASES}, (
+        "per-case receipt field pair missing or extra cases: "
+        f"{sorted(set(emitted) ^ {c['name'] for c in tool.CASES})}"
+    )
+    for c in tool.CASES:
+        expected = ",".join(c.get("specs", []))
+        assert emitted[c["name"]] == expected, (
+            f"{c['name']}: case_must_go_red {emitted[c['name']]!r} "
+            f"!= CASES table {expected!r}"
+        )
 
 
 def test_sc_pr_02_doctored_pin_turns_case_stayed_green_and_fails_run():

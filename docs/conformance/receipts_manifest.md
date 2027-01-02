@@ -21,3 +21,10 @@ Rules:
   checkable in-repo (`git checkout a7110bb && python3 tools/test_inventory.py`).
 - New external receipts enter this table with their excerpt file and
   sha256 at collection time.
+- Self-reported run receipts (prove-red) carry a declared field pair
+  per case: `rule_removed=<removed-rule name> case_must_go_red=<case
+  id(s)>` — one exact rule removed per case, bound to the case id(s)
+  that MUST go red when it is removed. Field pair adopted per the
+  2027-01-02 on-list exchange (Re: Use-case catalogue, working draft
+  2; Zhao's synthetic grid consumes the rule->case binding) and pinned
+  in tests/test_prove_red.py against the CASES table.
