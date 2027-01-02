@@ -275,6 +275,24 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
 - **截斷預算計量**：truncated record 消耗嘅係截斷後長度（即用晒該 class 剩餘預算）——預算計「收貨幾多」唔計「原本有幾多」，截斷後同 class 冇再有多 record 可以載入。
 - v0.1 digest-drop 為靜默（已釐定為 v0.1 conformance defect，來源：2026-11-16 外部 conformance 審查 James He）；**v0.2 API amendment 1（2026-11）落實 dropped-ids 通道**：digest 驗證失敗嘅 record（含 `lifecycle:"deleted"` 而 digest 失敗嘅 copy——佢唔產生刪除訊號）同 non-string body drop 嘅 id，全部列入 `LoadResult.dropped_ids`（見 §3a）——dropped-ids are reported, not silently discarded。政策過濾（tombstone / lifecycle 刪除 / budget skip / truncate_last 冇剩餘）唔屬 dropped-ids。dropped-ids 係報告通道，唔係攔截或重建機制。
 
+## 2. Conformance levels (MBCP tiers)
+
+> **v0.1 audit tightening note (2026-11-08, approved by Isaac)**: a
+propagation pack's `pack_digest` includes the `source_root` (not only
+the tombstone digest list) — the same tombstone set from two different
+source roots is two different packs and MUST NOT collide into a single
+ack (audit §7). Schema `propagation-pack.v0` updated in the same
+change.
+
+| Level | Requirements |
+|---|---|
+| P0 | UMP L0 (parse/emit) plus faithful execution of this spec's `load_policy` (deterministic round-trip) |
+| P1 | P0 + tombstone-first import + L1/L2 deletion |
+| P2 | P1 + L3/L4 (proof-of-reach + erasure receipt) = **badge tier** (deletion propagation is the assurance users and regulators actually test) |
+| P3 | P2 + meta-validation (unknown-field retention) + all cross-bundle conflict fixtures passing |
+
+<details><summary>原文（中文，翻譯前原樣保留）</summary>
+
 ## 2. Conformance 等級（MBCP 層）
 
 > **v0.1 audit 收緊註記（2026-11-08，Isaac 批準）**：propagation pack 嘅 `pack_digest` 計入 `source_root`（唔只 tombstone digest list）——唔同 source root 嘅同一 tombstone set 係唔同 pack、唔可以撞同一 ack（audit §7）。schema `propagation-pack.v0` 同步。
@@ -285,6 +303,163 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
 | P1 | P0 + tombstone-first import + L1/L2 刪除 |
 | P2 | P1 + L3/L4（proof-of-reach + erasure receipt）= **badge 級**（刪除傳播係用戶同 regulator 真正會測嘅保證） |
 | P3 | P2 + meta-validation（unknown-field retention）+ cross-bundle conflict fixtures 全過 |
+</details>
+
+
+## 3. The test suite (the suite is the product)
+
+> **R1 starter-kit amendment (2026-11-23, Isaac approved Q1–Q6;
+> origin: RFC_starter_kit.md)**: this section adds three normative
+> items — the scenario `level` field, the expected-failures baseline,
+> and the runner entry-contract shapes. The corresponding starter-kit
+> worker rounds (K1–K3) landed them; before landing, the adapter
+> module was the only defined entry shape (see §3a).
+
+- Scenarios are versioned (`tests/scenarios/*.yaml`); each scenario:
+  input bundles → deterministic expected outcome. Files use a
+  JSON-syntax subset of YAML 1.2 (JSON ⊂ YAML 1.2), keeping the runner
+  pure stdlib.
+- The runner (`tools/run_scenarios.py`) **uses the public API only**
+  (`mbcp.load` / `mbcp.import_bundle` / `mbcp.canonical_bytes`), with
+  no white-box imports; it is re-runnable bidirectionally against any
+  conforming implementation and emits a per-implementation report
+  (fail set + scenario IDs).
+- **Scenario expect-comparison semantics** (the compare mode of each
+  field is stated explicitly in the scenario file; implicit
+  conventions are not accepted):
+  - `record_ids`: exact ordered comparison (list equality).
+  - `bodies`: matched per id; each id's body must be exactly equal.
+  - `digests_valid: true`: every output record's `integrity.digest`
+    == SHA-256(canonical(output body)) (after truncation re-digest).
+  - `digests`: per-id exact digest comparison — `{id: hex}`; the
+    output `integrity.digest` of every listed id MUST be
+    character-for-character equal (load-03 uses this to pin the
+    raw-UTF8 canonical bytes).
+  - `truncated`: exact ordered comparison.
+  - `tombstones`: **only the keys listed in the scenario file's
+    explicit `compare:` field are compared** (e.g.
+    `compare: ["target_id","reason","derived_artifacts"]`) — keys not
+    listed are not compared.
+  - Fields absent from `expect` are never compared.
+- **Test-count guard** (`tools/test_count_guard.sh`): the total count
+  of tests = the number of `def test_` definitions in `tests/test_*.py`
+  + the number of `tests/scenarios/*.yaml` files; a drop of this count
+  between any two refs without a spec revision = CI failure.
+  `--self-test` uses `fixtures/deliberate_violation/` to build a
+  doctored tree with one test removed and proves the gate actually
+  fires (protection against false green).
+- **Scenario `level` field (R1 amendment; enum revised in the
+  2026-12-08 K1 round, A-42 ruling (ii))**: every scenario file carries
+  a top-level `level` field (`"core"` | `"harness"`) — the core tier is
+  the scenario set whose whole run needs only the §3a entry contract
+  (the runner imports nothing beyond the four §3a callables); the
+  harness tier is the set requiring the L1–L4 contract surface
+  (separate runner entry). **The mapping between this and the §2
+  P0–P3 levels is pinned by the level crosswalk table (R3 RFC scope;
+  the SPEC does not pre-pin it before that work starts).** This is an
+  additive field — `level` is not part of the expect-comparison
+  semantics; the K1 round (a314f6f) stamped it into every file
+  (23 core / 7 harness).
+- **Expected-failures baseline (R1 amendment)**: an external
+  implementation MAY submit a versioned declaration list (each entry =
+  scenario id + reason + date). The runner MUST check it
+  bidirectionally: an undeclared failure = fail; **a declared entry
+  that actually passes is also a fail** (protection against a stale
+  baseline). The baseline MUST NOT apply to badge claims: an
+  implementation claiming P2 (§2 badge tier) MUST have zero declared
+  failures in its P2 subset. In the report, the baseline is worded
+  "self-check (with declared known-failures)", never "passing".
+- Quality metric: dual-model fail-set overlap (Kimi K3 generation /
+  GLM independent verification); overlap = blind-spot alarm.
+
+### 3.1 `retention_window` and the erasure-property verification face (R3-b3 landing scope)
+
+> This section records the two-stage enforcement points of
+> §1.2.9–§1.2.11 and §1.3.1, and the scenario/property-level
+> verification face; the corresponding runtime and fixture
+> implementations belong to R3-b3.
+>
+> **Stage one: runtime evaluation / execution (enforcement points)**
+> 1. `delete()`: evaluates the target record's schedule expiry /
+>    overdue state; if `hold.active == true` or
+>    `disposition == retain_permanently`, the write boundary MUST
+>    refuse the tombstone/destruction flow (a held record is never
+>    destroyed).
+> 2. Bundle build / checkpoint: evaluates upcoming deadlines and
+>    recomputes `due_date` / `confirmation_due_date`; once `due_date`
+>    is computed and applied, the schedule is fixed
+>    (fixed-on-apply, §1.3.1), and the receipt points at the
+>    then-effective version via `schedule_digest`.
+> 3. `load()`: emits a warning for bundles past their confirmation
+>    date (`now > confirmation_due_date` with disposition not
+>    completed) (this does not change record retention unless a
+>    tombstone applies separately).
+> 4. Overdue confirmation: once `confirmation_due_date` passes without
+>    confirmation, the system records `overdue_since` and
+>    `overdue_alerts` (proactive + traceable).
+>
+> **Stage two: independent verification (verification)**
+> - The verifier recomputes `due_date` from `trigger + duration`;
+>   only a match earns `evidence_grade = recomputed`; trusting the
+>   producer's declaration alone is `declared`.
+> - Checks that disposition executed before `confirmation_due_date`,
+>   or that the overdue state was honestly recorded.
+> - Checks that no destruction happened while `hold.active == true`;
+>   `lifted_by` resolves to a valid receipt.
+> - Checks that the receipt's `schedule_digest` matches the fixed
+>   schedule applied at the time.
+> - Reconciles cross-copy disposition against propagation packs and
+>   acks (§1.2.7 / §1.2.8) as secondary-source evidence.
+>
+> **Scenario / property-level verification face (R3-b3)**:
+> harness-tier `retention_window` fixtures cover `due_date`
+> recomputation, active-hold refusal of destruction, and overdue
+> recording; erasure-property-report fixtures cover P1–P7 — for an L1
+> receipt with no anchor, P5/P6/P7 MUST be `not-exercised` with a
+> `cause` and MUST NOT read `pass` (§1.2.10); when a tombstone set
+> fails monotonic replay, the affected property is `void` (§1.2.11).
+> The scenario runner's own expect comparison remains binary
+> pass/fail (§3).
+
+### §3a Public API contract (cross-implementation contract)
+
+The cross-implementation contract is exactly the functions below;
+everything else (build-path helpers) is outside the contract and
+implementations are free.
+
+- `load(bundles) -> LoadResult`: input is a list of manifest dicts;
+  returns a `LoadResult` dataclass with two named fields — `records`
+  (a list of record dicts, verbatim with unknown fields, truncation
+  applied, order deterministic per §1.1) and `dropped_ids` (a sorted,
+  deduplicated, NFC-normalized id `list[str]`: record ids dropped for
+  digest-verification failure — including a copy with
+  `lifecycle:"deleted"` whose digest fails — and for a non-string
+  body; when the same id has both a merge winner and a dropped copy,
+  the id appears in both). **Dropped ids are reported, not silently
+  discarded.** Policy filtering (tombstone / lifecycle deletion /
+  budget skip / truncate_last with no remaining budget) does not enter
+  `dropped_ids`. Structural errors → `LoadValidationError`; merge
+  conflicts → `MergeConflict`; budget errors → `BudgetExceeded`.
+- `import_bundle(store, bundle) -> {"records": [...],
+  "tombstones": [...]}`: returns a **new** state dict; it MUST NOT
+  mutate `store` or `bundle`; the store is a same-shaped dict.
+- `canonical_bytes(value) -> bytes`; `canonical_sha256(value) -> str`
+  (SHA-256 hex over the canonical bytes, lowercase).
+- A scenario runner (`tools/run_scenarios.py` and any third-party
+  runner) MAY only use these functions to adjudicate the inputs;
+  expect-comparison semantics are in the section above.
+- **Entry-contract shapes (R1 amendment)**: an external implementation
+  connects to the runner through one of two legal shapes — (i) a
+  Python adapter module (exposing the four callables above with the
+  signatures of this section) as the primary contract; (ii) a
+  subprocess JSON protocol (stdin/stdout JSON request-response,
+  language-neutral) as a formally defined alternative. The protocol's
+  JSON schema is defined by the starter kit (`starter_kit/PROTOCOL.md`,
+  K1-round deliverable) and pinned in `KIT_MANIFEST.json`; before K1
+  landed, (i) was the only defined shape. A REST wrapper is out of
+  scope for v1 (RFC R1 Q3-B ruling).
+
+<details><summary>原文（中文，翻譯前原樣保留；§3.2 已係英文，唔喺本 block）</summary>
 
 ## 3. 測試套件（suite 即產品）
 
@@ -333,6 +508,8 @@ UMP `consent{retention, exportable, redact}` 原樣繼承；MBCP 額外要求：
 - `canonical_bytes(value) -> bytes`；`canonical_sha256(value) -> str`（canonical bytes 之 SHA-256 hex，小寫）。
 - Scenario runner（`tools/run_scenarios.py` 同任何第三方 runner）只可以用呢三個函數對 inputs 做裁決；expect 比對語意見上節。
 - **入場契約形態（R1 修訂）**：外部實作接入 runner 有兩種合法形態——(i) Python adapter module（暴露上列四個可呼叫，簽名照本節）為主契約；(ii) subprocess JSON protocol（stdin/stdout JSON request-response，語言中立）為正式 alternative。Protocol 嘅 JSON schema 由 starter kit（`starter_kit/PROTOCOL.md`，K1 round 交付）定義並 pin 入 `KIT_MANIFEST.json`；K1 落地前 (i) 為唯一已定義形態。REST wrapper v1 唔做（RFC R1 Q3-B 裁決）。
+</details>
+
 
 ### 3.2 Vector metadata（declared 五欄位 + pin revision；Round C，2026-12-31）
 
