@@ -2,7 +2,7 @@
   "kit": "mbcp-starter-kit",
   "kit_version": "0.3.0",
   "spec_version": "0.1",
-  "spec_commit": "a97da8402122ac99ba5c0f82f6626aa58346cca0",
+  "spec_commit": "b8df22c21389b1b1e14e9f288d71dfa1f5119db8",
   "tier": "core",
   "protocol": {
     "name": "mbcp-starter-kit-subprocess-json",
