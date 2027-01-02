@@ -1,6 +1,6 @@
 # docs/INDEX.md — reading order
 
-44 markdown files live in this repo. Three routes, pick by intent.
+46 markdown files live in this repo. Three routes, pick by intent.
 
 ## The 5-minute route (decider / evaluator / journalist)
 
@@ -51,6 +51,29 @@ Deeper references when you hit them: **docs/SPEC_AMBIGUITIES_V0P1.md**
    every historical number is re-checkable at its stated commit.
 2. **docs/conformance/receipts_manifest.md** — external receipts
    byte-frozen with SHA-256.
+3. **docs/conformance/requirement_register.md** — requirement↔check
+   coverage table (machine-gated by tools/check_coverage.py in CI).
+4. **docs/conformance/silent_failures.md** — every fail-open position
+   paired with its prove-red case.
+5. **GOVERNANCE.md** — why "certified" is a banned word here.
+6. **docs/BACKLOG.md** — every deferred item and ruling, dated.
+7. **docs/REGISTRY.md** + **docs/registry/** — conformance records
+   (self-declaration only; verify-attested means a verification
+   session, not third-party accreditation).
+8. **docs/USE_CASE_EMPLOYMENT_TRANSITION.md** — the worked scenario
+   behind the design.
+
+## Everything else (history / internal round logs)
+
+Audits: docs/AUDIT_2026-11-08.md, docs/AUDIT2_2026-11-11.md,
+docs/ext_sim_report_20261207.md.
+RFCs: docs/RFC_*.md (erasure semantics, starter kit, anchor tool,
+L2 reissuance, self-host, a21 dropped ids).
+Milestones: docs/MILESTONE_M2/M3/M4.md.
+Interop: docs/interop/he_fixtures_mapping_20261210.md.
+Meta: docs/W3C_INTRO_POST.md, docs/MAINTAINER_INVITE.md,
+CHANGES.md, HANDOVER.md, anchor/README.md, deploy/README.md,
+importers/README.md, fixtures/deliberate_violation/README.md.
 3. **GOVERNANCE.md** — why "certified" is a banned word here.
 4. **docs/BACKLOG.md** — every deferred item and ruling, dated.
 5. **docs/REGISTRY.md** + **docs/registry/** — conformance records

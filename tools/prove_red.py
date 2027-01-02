@@ -922,6 +922,73 @@ CASES = [
             "tests/test_retention_apply.py::test_fixed_once_is_never_rewritten_by_later_base_time",
         ],
     },
+    {
+        "name": "g1-doc-expectation-tampered",
+        # Registry v0.2 piece 1: the G1 doc-consistency check is itself a
+        # silent-failure position — if the onboarding doc's declared
+        # selfcheck expectation drifts, failures pass as documented truth.
+        # Tampering the expectation MUST go red.
+        "patches": [
+            (
+                "docs/G1_ONBOARDING.md",
+                "**如實預期：呢個 command 會 exit 1**",
+                "**如實預期：呢個 command 會 exit 0**",
+            )
+        ],
+        "specs": [
+            "tests/test_g1_doc_consistency.py::test_g1_selfcheck_expectation_matches_reality",
+        ],
+    },
+    {
+        "name": "docs-number-guard-fail-open",
+        # The docs-number guard check_docs() is a gate over every
+        # published suite count; making it return early turns every
+        # count drift into a silent pass. Self-test MUST go red.
+        "patches": [
+            (
+                "tests/test_docs_numbers_guard.py",
+                "    total = unit + scenarios\n    errors = []\n",
+                "    total = unit + scenarios\n    return []\n    errors = []\n",
+            )
+        ],
+        "specs": [
+            "tests/test_docs_numbers_guard.py::test_docs_numbers_guard_self_test_fires_on_doctored_copies",
+        ],
+    },
+    {
+        "name": "receipt-field-pair-check-off",
+        # The per-case receipt line's field pair
+        # (rule_removed=/case_must_go_red=) is the machine-readable
+        # binding Zhao's grid consumes; dropping it silently breaks the
+        # receipt contract while the run still says red. MUST go red.
+        "patches": [
+            (
+                "tools/prove_red.py",
+                'print(f"rule_removed={case[\'name\']} case_must_go_red={specs}")',
+                "pass  # field pair disabled",
+            )
+        ],
+        "specs": [
+            "tests/test_prove_red.py::test_sc_pr_01_clean_tree_full_run_all_red_receipt_matches_case_table",
+        ],
+    },
+    {
+        "name": "coverage-gate-fail-open",
+        # The requirement-coverage gate (Registry v0.2 piece 1) must be
+        # fail-closed: an errors>0 run exiting 0 would let every future
+        # S/S+ coverage hole pass silently. MUST go red.
+        "patches": [
+            (
+                "tools/check_coverage.py",
+                "    return (1 if errors else 0), errors\n\n\ndef main",
+                "    return 0, errors\n\n\ndef main",
+            )
+        ],
+        "specs": [
+            "tests/test_coverage_gate.py::test_gate_fails_on_unknown_check_id",
+            "tests/test_coverage_gate.py::test_gate_fails_on_unchecked_s_requirement",
+        ],
+    },
 ]
 
 

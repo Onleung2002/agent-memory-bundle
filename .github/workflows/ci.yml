@@ -33,6 +33,8 @@ jobs:
             python3 -c "import json,sys; json.load(open('$f'))"
           done
           echo "schemas OK"
+      - name: "Requirement coverage gate (P9: every S/S+ requirement has a check)"
+        run: python3 tools/check_coverage.py
       - name: Unit tests
         run: python3 tools/run_tests.py
       - name: Conformance scenarios
