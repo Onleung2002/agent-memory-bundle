@@ -42,10 +42,16 @@ def set_repo_root(root: str | None = None) -> None:
     global REPO, REGISTER, SCENARIOS, PROVE_RED, TESTS
     if root:
         REPO = Path(root).resolve()
-        REGISTER = REPO / "docs" / "conformance" / "requirement_register.md"
-        SCENARIOS = REPO / "tests" / "scenarios"
-        PROVE_RED = REPO / "tools" / "prove_red.py"
-        TESTS = REPO / "tests"
+    REGISTER = REPO / "docs" / "conformance" / "requirement_register.md"
+    SCENARIOS = REPO / "tests" / "scenarios"
+    PROVE_RED = REPO / "tools" / "prove_red.py"
+    TESTS = REPO / "tests"
+
+
+# Default (no-arg) initialization: CI invokes this tool bare, and the
+# module-level constants above no longer exist — a NameError here would
+# crash the gate itself (CI 53253929323 caught exactly that).
+set_repo_root()
 
 ROW_RE = re.compile(
     r"^\|\s*(?P<req>REQ-\d{3})\s*\|\s*(?P<clause>[^|]+?)\s*\|\s*"

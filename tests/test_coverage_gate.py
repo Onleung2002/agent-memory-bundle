@@ -56,6 +56,17 @@ def _temp_repo() -> Path:
     return tmp
 
 
+def test_gate_bare_invocation_no_name_error():
+    """Pin the no-arg invocation path (what CI actually runs)."""
+    env = {"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin:/usr/local/bin"}
+    proc = subprocess.run(
+        [sys.executable, str(GATE)],
+        capture_output=True, text=True, timeout=120, env=env,
+    )
+    assert proc.returncode == 0, f"bare invocation must pass:\n{proc.stdout}\n{proc.stderr}"
+    assert "coverage gate: PASS" in proc.stdout
+
+
 def test_gate_shipped_register_passes():
     proc = _run_gate(REPO_ROOT)
     assert proc.returncode == 0, f"gate must pass on shipped register:\n{proc.stdout}\n{proc.stderr}"
