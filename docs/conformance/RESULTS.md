@@ -114,6 +114,32 @@ A reproduction establishes the values at the pinned commit on the recorded envir
 |---|---|---|---|---|---|
 | Xinghua Zhao | MBCP conformance suite | `a7110bb` | fresh clone, linux-x86_64 | 30/30 scenarios, exit 0 | **contemporaneous on-list record**: [W3C archive 2026Dec/0041](https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0041.html)（maintainer 2026-12-11 對 mutual run 嘅逐字記錄，excerpt SHA-pinned at [receipts_manifest.md R-002](receipts_manifest.md)）；commit `a7110bb` + inventory 406 unit / 30 scenario 可獨立核實（checkout 該 commit 跑 `tools/test_inventory.py`） |
 | Chung On Leung, individual participant | fg-tida-paris-2026 | `492f004c2761d69a92e9375a8ebc0b0c9c9fea5e` | Linux x86_64 (isolated container, no network for the five offline commands), Python 3.13.5, clean clone | self-test 52/52; must_reject 5/5; prove_red 5/5; check_competitors 7 rows; facts consistent; all exit 0 | fg-tida-paris-2026 Issue #26（entry recorded by the maintainer 2026-12-13）。**repo/account unavailable since 2026-12-28（link 現 404）——archived receipt retained as historical record**；當時存在經 [W3C archive 2026Dec/0024](https://lists.w3.org/Archives/Public/public-ai-agent-memory-interop/2026Dec/0024.html)（Zhao 原文「Issue #26 … open standing request」逐字 excerpt SHA-pinned at [receipts_manifest.md R-001](receipts_manifest.md)）及 0025 交叉可證 |
+| Xinghua Zhao (SynomosAI, individual, CN) | agent-memory-bundle | `8ac5f31485dabc4c24f16e40995e9ecc17001894` | Linux, Python 3.12.3, sandbox (2027-01-02) | starter-kit scenarios: 40 passed, 0 failed (40); full unit suite as receiver ran: 495 PASS, 23 FAIL (518 collected); failing-test identifiers provided by receiver 2027-01-02 (all 23 in four subprocess-driving test modules); prove-red not completed (receiver sandbox git-wrapper block, receiver-reported) | on-list receipt 2027Jan/____（Zhao 2027-01-02 信）+ written authorization 2027-01-02（我方授權信 2027Jan/____）— self-declared receiver run, recorded as received |
 
-兩行對稱：reproduction 係 reproduction——兩個方向都只 pin 當時 commit 嘅可重現值，唔構成任何一方對另一方嘅认可、認證或背書，亦無任何 later-commit 主張。
+### Adjudication of the 23 receiver-side failures (maintainer note, 2027-01-02)
+
+- 收到 23 個 identifiers（on-list）；全部屬於四個 subprocess 驅動模組：
+  `test_anchor`（anchor CLI/journal/openssl 驗鏈）、`test_ci_guard`（子進程跑
+  guard script）、`test_prove_red`（mutation harness 逐 case 揸 git
+  checkout/restore）、`test_reference_verifier`（recompute 走子進程）。
+- 我方實驗：於 Python 3.12.13（receiver 同版本）全套重跑：**573 passed,
+  2 skipped, 0 failed**；pytest collect 575 同 3.13 一致——23 個 fail 唔因
+  Python 版本複現。
+- 讀法（mechanism named, held as maintainer reading）：receiver sandbox 的
+  git wrapper + subprocess 限制（receiver 自己證明 git 被包裹——prove-red 在
+  該 sandbox 被擋）；receiver 對 shell wrapper 無留底，其 command 證據按其
+  自報為 NOT EVALUABLE。
+- 50 個未 collect 差額（575 collected 我方 vs 518 collected receiver）：
+  pending receiver collect-only 數（已 on-list 提出）。
+- 零 endorsement 語言照舊：本 adjudication 係 maintainer 讀法記錄，唔構成
+  對 receiver 環境或結果嘅認證，receiver 結果照登唔改寫。
+
+三行對稱：reproduction 係 reproduction——兩個方向都只 pin 當時 commit 嘅可重現值，唔構成任何一方對另一方嘅认可、認證或背書，亦無任何 later-commit 主張。
+
+### Authorization record (2027-01-02)
+
+書面授權鏈：我方 2027-01-02 on-list 授權信（2027Jan/____）→ receiver 2027-01-02
+clone `8ac5f31` 跑 → 2027-01-02 receipt（on-list 2027Jan/____）→ 2027-01-02
+failing-test identifiers（on-list）。第三方 rerun 嘅書面授權鏈首例，照登——
+授權授嘅係「喺 pinned commit 跑公開 suite 並報告結果」，唔係對實作或結論嘅預先認可。
 
