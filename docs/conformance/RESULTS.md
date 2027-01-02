@@ -11,9 +11,9 @@
 | Suite run 日期 | 2026-12-30 |
 | Code under test | `bfa9e7cb01850be1de34064d2c1a52f9543408a8`（audit 修復輪後全套重跑；audit M2 更正——舊欄指 `9961688`/2026-12-27 但 563 數字喺該 commit 唔存在【audit 親測 544/40/584】，563 首現於 `b6c17c0`） |
 | SPEC 版本 | v0.1（草案，凍結前）＋ v0.2 API amendment 1（dropped-ids channel，2026-11） |
-| Unit tests | **568 passed / 0 failed**（56 個 test 檔） |
+| Unit tests | **574 passed / 0 failed**（57 個 test 檔） |
 | Conformance scenarios | **40 passed / 0 failed**（40 個 YAML scenario 檔） |
-| 合計 | **608 deterministic cases，全部 passing** |
+| 合計 | **614 deterministic cases，全部 passing** |
 | Runner exit 語意 | 任何 non-pass（fail 或 import error）令 runner exit 1 |
 
 ## 重跑方法
@@ -21,9 +21,9 @@
 純 Python 3.11+ stdlib，零第三方依賴：
 
 ```bash
-python3 tools/run_tests.py         # 568 unit tests
+python3 tools/run_tests.py         # 574 unit tests
 python3 tools/run_scenarios.py     # 40 conformance scenarios
-python3 tools/prove_red.py         # 47 mutation cases, each must turn red
+python3 tools/prove_red.py         # 51 mutation cases, each must turn red
 ```
 
 任何一個 runner exit 唔係 0 即代表有 non-pass。呢個 suite 對任何聲稱 conforming 嘅 implementation 可重跑——suite 本身係產品，唔係主 codebase 嘅內部測試。
@@ -53,6 +53,7 @@ python3 tools/prove_red.py         # 47 mutation cases, each must turn red
 | 2026-12-30 | opt2 跟進（`b6c17c0`/`82565b9`）：A-44 unit priority-sequence pin 落地（`tests/test_a44_unit_pin.py` 兩腿——queue order ≠ id order 故意分歧 + explicit anti-reading_b；maintainer 裁定無 A-50 子歧義，A-44 全條結項）+ Q2/orphan ruled KEEP（fail-closed 收緊越 schema 界，A-F6 教訓同理；code 零改動）+ BACKLOG erratum（82565b9 message 數字勘誤——「message 數字由 inventory copy-paste」程序補丁） | 563 / 0 | 40 / 0 | 603 passing |
 | 2027-01-01（04:11 UTC 收口） | **Round C**（`8c2e277`→`8ac5f31`）：declared vector metadata 五欄位 + pin revision——40 條 conformance vector 逐條加 `meta`（for_check / rule_expected_to_fail / verdict / cause / evidence_gap / pin_revision）；runner 對 curated set fail-loud 檢查；verdict 三值（22 refuse / 18 allow / 0 not_evaluable），唔照搬 W3C receiver-adjudication 六值（BACKLOG 記 disposition）；kit core snapshot 更新 + KIT_MANIFEST 機器重生；prove_red case 47 首版直接 call helper stayed green（vacuous，probe 11 同族），改釘 runner call site 後 47/47 紅；零行為變化（meta 前後 run_scenarios 輸出 byte-identical）。同輪併入：G1_ONBOARDING selfcheck 預期 exit code 勘誤（第 4 次 claim-vs-diff 後）+ doc-consistency test（文件預期對照實跑——文件都要 prove red）；CI docs-number guard 捉到一次漏 sweep（`eaecbd7` push 後 guard 紅、`21f2864` 修正——guard 照設計運作）。 |
 | 2027-01-02 | **prove-red receipt field pair**（承諾兌現：2027-01-02 on-list Re: Use-case catalogue, working draft 2——「I will surface both fields explicitly in the receipt line and pin the change」）：每案 receipt 行明文 `rule_removed=<被剷 rule 名> case_must_go_red=<必紅 case id(s)>`，binding 對 CASES 表逐案 pin（`tests/test_prove_red.py`）；mutation 語意零變化（rule→case binding 原本就喺案卷，今次只 surface 到輸出）。 |
+| 2027-01-02 | **Registry v0.2 拆件一**（P9 coverage gate——照 PCP #121 coverage rule：每條 S/S+ requirement 無 check 即 gate fail；`tools/check_coverage.py` 機器對照 40 條 vector-declared requirements（S=load-path / S+=write-path）+ 8 條 A rows（in-repo-only，declared not gated）+ silent-failure register 51 個 fail-open 位置逐個配 prove-red case（4 條新 case：g1-doc-expectation-tampered / docs-number-guard-fail-open / receipt-field-pair-check-off / coverage-gate-fail-open——gate 自己嘅 fail-open 位都釘住）；gate 雙向完整性（無 uncited red case、無 case-less position）入 CI。 | 574 / 0 | 40 / 0 | 614 passing |
 
 Mutation-red 證明（同日，self-reported at stated commit）：
 
@@ -87,7 +88,7 @@ MBCP 同 ACB 係**兩個唔同 Community Group** 嘅項目：ACB 係 W3C Agent C
 | `Code under test`（commit SHA） | run-level input pin | 兩邊都 pin 被測 artifact：本頁 pin 完整 commit SHA（`ec46a863ceecbd531bb4182e77bcf1352aa179db`），並同時記錄所對 SPEC 版本。 |
 | Suite/case id（unit test `test_*` 名／scenario `id`） | check id | per-check 對應。RESULTS.md 本頁只刊 aggregate 計數，無逐 check 清單；逐 check id 喺 `tests/test_*.py` 同 `tests/scenarios/*.yaml`（例如 `DEL-01`）同 runner 輸出。 |
 | Verdict（pass / fail） | per-check `state`（兩個 verdict states：`pass` / `fail`，見 [1] §1.1） | MBCP 只 emit `pass` / `fail`；詳見下方 Verdict states 聲明。 |
-| `Unit tests`／`Conformance scenarios` 計數＋`合計` | run roll-up count（見 [1] §5.1–5.2） | 本頁現值：568 passed / 0 failed（56 個 test 檔）、40 passed / 0 failed（40 個 YAML scenario 檔）、合計 608 deterministic cases（全部 passing）。MBCP 按 runner 分類計數；ACB roll-up 按 `state` 聚合，並要求完整 denominator。 |
+| `Unit tests`／`Conformance scenarios` 計數＋`合計` | run roll-up count（見 [1] §5.1–5.2） | 本頁現值：574 passed / 0 failed（57 個 test 檔）、40 passed / 0 failed（40 個 YAML scenario 檔）、合計 614 deterministic cases（全部 passing）。MBCP 按 runner 分類計數；ACB roll-up 按 `state` 聚合，並要求完整 denominator。 |
 | `Suite run 日期`（2026-12-30）／Python 版本（3.10+ stdlib，見「重跑方法」） | run-level environment | 只 map 本頁真實記載嘅日期同 Python 要求。**MBCP 現行無獨立 OS 欄、無獨立 duration 欄**，留白唔硬 map。 |
 | `SPEC 版本`；`Runner exit 語意` | —（無直接 reduced-shape 對應） | SPEC 版本同 runner exit code 係 MBCP 頁面自身欄位；ACB 嘅 checker identity／configuration binding 屬 evidence object 或 §5.5 proposed fixture 範疇，本節唔硬 map。 |
 
