@@ -1141,6 +1141,14 @@ def prove(only=None):
         else:
             errors += 1
             print(f"ERROR {case['name']}")
+        # Declared field pair surfaced in the per-case receipt line
+        # (on-list promise, 2027-01-02, Re: Use-case catalogue working
+        # draft 2 — Zhao's grid consumes the rule->case binding; one
+        # exact rule removed per case, and the case id(s) that MUST go
+        # red when it is removed). Zero behavior change: the rule->case
+        # binding is exactly the CASES table, now explicit in output.
+        specs = ",".join(case.get("specs", []))
+        print(f"rule_removed={case['name']} case_must_go_red={specs}")
 
     dirty = _porcelain().strip()
     if dirty:
